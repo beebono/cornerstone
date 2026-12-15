@@ -151,20 +151,30 @@ static int wait_for_page(void *data)
 	return 0;
 }
 
+/* Images have no page buttons, so their name starts at the left edge. */
+static int status_x(void)
+{
+	if (view.open >= 0 && !view.entries[view.open].pdf)
+		return view.bar.x;
+	return view.next.rect.x + view.next.rect.w + view.bar.h / 2;
+}
+
 static void set_status(const char *text)
 {
-	ui_label_set(&view.status, view.ctx.r, view.ctx.font, ui_muted, "%s", text);
+	ui_label_set_fit(&view.status, view.ctx.r, view.ctx.font, ui_muted,
+			 view.zoom_btn.rect.x - view.bar.h / 4 - status_x(), text);
 }
 
 static void show_position(void)
 {
 	char buf[UI_TEXT_MAX];
 
-	if (view.entries[view.open].pdf && view.pages)
+	if (view.entries[view.open].pdf && view.pages) {
 		snprintf(buf, sizeof(buf), "%d / %d", view.page_no, view.pages);
-	else
-		snprintf(buf, sizeof(buf), "%.40s", view.entries[view.open].label);
-	set_status(buf);
+		set_status(buf);
+	} else {
+		set_status(view.entries[view.open].label);
+	}
 }
 
 static void drop_texture(void)
@@ -379,13 +389,14 @@ static void reader_open(const struct app_ctx *ctx, const SDL_Rect *area)
 	for (int i = 0; i < view.count; i++) {
 		view.rows[i].rect = (SDL_Rect){ area->x + (i % 2) * (col_w + gap), area->y + (i / 2) * (row_h + gap),
 						col_w, row_h };
-		ui_label_set(&view.rows[i].label, ctx->r, ctx->font, ui_text, "%.28s", view.entries[i].label);
+		ui_label_set_fit(&view.rows[i].label, ctx->r, ctx->font, ui_text, col_w - 2 * gap,
+				 view.entries[i].label);
 	}
 	if (!view.count) {
 		media_folder(name, dir, sizeof(dir));
 		ui_label_set(&view.empty[0], ctx->r, ctx->font, ui_text, "Nothing to read for %.36s", name);
 		ui_label_set(&view.empty[1], ctx->r, ctx->font, ui_muted, "Scrape a manual or map, or put images and PDFs in");
-		ui_label_set(&view.empty[2], ctx->r, ctx->font, ui_muted, "%.63s", dir);
+		ui_label_set_fit(&view.empty[2], ctx->r, ctx->font, ui_muted, area->w, dir);
 	}
 }
 
@@ -473,8 +484,7 @@ static void reader_draw(void)
 		ui_button_draw(&view.next, r);
 	}
 	ui_button_draw(&view.zoom_btn, r);
-	ui_label_draw(&view.status, r, view.next.rect.x + view.next.rect.w + view.bar.h / 2,
-		      view.bar.y + (view.bar.h - view.status.h) / 2);
+	ui_label_draw(&view.status, r, status_x(), view.bar.y + (view.bar.h - view.status.h) / 2);
 }
 
 static void reader_close(void)

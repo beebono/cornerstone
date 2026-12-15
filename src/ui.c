@@ -32,6 +32,30 @@ bool ui_label_set(struct ui_label *l, SDL_Renderer *r, TTF_Font *font, SDL_Color
 	return true;
 }
 
+void ui_label_set_fit(struct ui_label *l, SDL_Renderer *r, TTF_Font *font, SDL_Color color, int max_w,
+		      const char *text)
+{
+	char buf[UI_TEXT_MAX];
+	int dots_w = 0, count = 0, extent = 0;
+	size_t len;
+
+	snprintf(buf, sizeof(buf), "%s", text);
+	if (TTF_SizeUTF8(font, buf, &extent, NULL) == 0 && extent > max_w) {
+		TTF_SizeUTF8(font, "...", &dots_w, NULL);
+		TTF_MeasureUTF8(font, buf, max_w > dots_w ? max_w - dots_w : 0, &extent, &count);
+		/* count is in characters; walk that many forward, keeping room for the dots. */
+		for (len = 0; buf[len] && count > 0 && len < sizeof(buf) - 4; count--) {
+			len++;
+			while ((buf[len] & 0xc0) == 0x80)
+				len++;
+		}
+		while (len > 0 && buf[len - 1] == ' ')
+			len--;
+		strcpy(buf + len, "...");
+	}
+	ui_label_set(l, r, font, color, "%s", buf);
+}
+
 void ui_label_draw(const struct ui_label *l, SDL_Renderer *r, int x, int y)
 {
 	if (!l->tex)

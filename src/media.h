@@ -9,7 +9,7 @@
 #define MEDIA_PATH_MAX 512
 
 struct media_entry {
-	char label[32];
+	char label[64];
 	char path[MEDIA_PATH_MAX];
 	bool pdf;
 };

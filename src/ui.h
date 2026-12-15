@@ -25,6 +25,9 @@ struct ui_button {
 /* Returns true when the text changed and the caller needs to redraw. */
 bool ui_label_set(struct ui_label *l, SDL_Renderer *r, TTF_Font *font, SDL_Color color, const char *fmt, ...)
 	__attribute__((format(printf, 5, 6)));
+/* Sets plain text, cut short with "..." when it is wider than max_w pixels. */
+void ui_label_set_fit(struct ui_label *l, SDL_Renderer *r, TTF_Font *font, SDL_Color color, int max_w,
+		      const char *text);
 void ui_label_draw(const struct ui_label *l, SDL_Renderer *r, int x, int y);
 void ui_label_draw_centered(const struct ui_label *l, SDL_Renderer *r, const SDL_Rect *in);
 void ui_label_free(struct ui_label *l);
