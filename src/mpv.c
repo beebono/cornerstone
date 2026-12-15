@@ -9,6 +9,7 @@
 #include <string.h>
 #include <sys/socket.h>
 #include <sys/un.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "sysfs.h"
@@ -33,6 +34,7 @@ void mpv_init(struct mpv *m, const char *name)
 	m->lock = SDL_CreateMutex();
 	m->event = SDL_RegisterEvents(1);
 	m->fd = -1;
+	srand((unsigned)time(NULL));
 	sysfs_resolve(path, sizeof(path), "/run/cornerstone");
 	sysfs_make_dirs(path);
 	/* A path too long for a socket address is left empty; starting then fails. */
@@ -212,6 +214,57 @@ static const char *value_of(const char *line, const char *key)
 	return p;
 }
 
+/* Request ids for the two answers shuffle needs, asked for in this order. */
+enum { ASK_COUNT = 71, ASK_POS };
+
+static void ask_position(struct mpv *m)
+{
+	char line[160];
+	int len = snprintf(line, sizeof(line),
+			   "{\"command\":[\"get_property\",\"playlist-count\"],\"request_id\":%d}\n"
+			   "{\"command\":[\"get_property\",\"playlist-pos\"],\"request_id\":%d}\n",
+			   ASK_COUNT, ASK_POS);
+
+	if (m->fd >= 0)
+		send(m->fd, line, (size_t)len, MSG_NOSIGNAL);
+}
+
+/* Moves a random track to just after the current one, so that both mpv moving on
+ * by itself and "next" land on it. The track before the current one is the one
+ * played last, and is left out when there are enough others. */
+static void queue_random(struct mpv *m, int count, int pos)
+{
+	int skip = count > 2 && pos > 0 ? 2 : 1;
+	char json[64];
+	int pick;
+
+	if (count < 2 || pos < 0 || pos >= count)
+		return;
+	/* Candidates are every index except the last `skip` ending at pos. */
+	pick = rand() % (count - skip);
+	if (pick > pos - skip)
+		pick += skip;
+	if (pick == pos + 1)
+		return;
+	snprintf(json, sizeof(json), "[\"playlist-move\",%d,%d]", pick, pos + 1);
+	send_locked(m, json);
+}
+
+static void take_reply(struct mpv *m, const char *line)
+{
+	const char *id = value_of(line, "\"request_id\"");
+	const char *data = value_of(line, "\"data\"");
+
+	if (!id || !data)
+		return;
+	SDL_LockMutex(m->lock);
+	if (atoi(id) == ASK_COUNT)
+		m->asked_count = atoi(data);
+	else if (atoi(id) == ASK_POS && m->shuffle)
+		queue_random(m, m->asked_count, atoi(data));
+	SDL_UnlockMutex(m->lock);
+}
+
 /* Handles one line from mpv. Returns true when the UI should redraw. */
 static bool take_line(struct mpv *m, const char *line)
 {
@@ -221,8 +274,17 @@ static bool take_line(struct mpv *m, const char *line)
 	bool redraw = true;
 	double num;
 
-	if (!strstr(line, "\"property-change\"") || !id)
+	if (strstr(line, "\"file-loaded\"")) {
+		SDL_LockMutex(m->lock);
+		if (m->shuffle)
+			ask_position(m);
+		SDL_UnlockMutex(m->lock);
 		return false;
+	}
+	if (!strstr(line, "\"property-change\"") || !id) {
+		take_reply(m, line);
+		return false;
+	}
 	if (!data)
 		data = "null";
 	num = strtod(data, NULL);
@@ -447,6 +509,15 @@ void mpv_watch(struct mpv *m, bool on)
 		if (!on && m->st.idle)
 			send_locked(m, "[\"quit\"]");
 	}
+	SDL_UnlockMutex(m->lock);
+}
+
+void mpv_shuffle(struct mpv *m, bool on)
+{
+	SDL_LockMutex(m->lock);
+	m->shuffle = on;
+	if (on && !m->st.idle)
+		ask_position(m);
 	SDL_UnlockMutex(m->lock);
 }
 

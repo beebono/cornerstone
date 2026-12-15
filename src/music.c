@@ -30,6 +30,10 @@ static struct mpv player;
 static char root[SYSFS_PATH_MAX];
 static char cwd[MPV_PATH_MAX];
 static int volume = 100;
+static bool shuffle;
+enum { REPEAT_OFF, REPEAT_LIST, REPEAT_SONG, REPEAT_COUNT };
+static int repeat;
+static const char *const repeat_names[REPEAT_COUNT] = { "Repeat", "Repeat all", "Repeat one" };
 
 static struct {
 	struct app_ctx ctx;
@@ -43,7 +47,7 @@ static struct {
 	struct ui_label folder, enter, empty, title, time;
 	char title_text[MPV_TITLE_MAX];
 
-	struct ui_button prev, play, next, stop;
+	struct ui_button prev, play, next, stop, shuffle, repeat;
 	struct ui_slider vol;
 
 	struct mpv_state st;
@@ -106,7 +110,8 @@ static void load_folder(void)
 	qsort(view.entries, (size_t)view.count, sizeof(*view.entries), by_name);
 
 	snprintf(path, sizeof(path), "Music%s", shown);
-	ui_label_set_fit(&view.folder, view.ctx.r, view.ctx.font, ui_muted, view.area.w, path);
+	ui_label_set_fit(&view.folder, view.ctx.r, view.ctx.font, ui_muted,
+			 view.shuffle.rect.x - view.area.x - view.area.h / 40, path);
 	ui_label_set(&view.empty, view.ctx.r, view.ctx.font, ui_muted, "%s",
 		     *shown ? "No music in this folder" : "Put music in " MUSIC_ROOT);
 }
@@ -152,6 +157,21 @@ static void show_state(void)
 	ui_label_set(&view.vol.caption, r, view.ctx.font, ui_muted, "Volume %d%%", view.vol.value);
 }
 
+/* mpv does the repeating itself; a fresh mpv has to be told again. */
+static void send_modes(void)
+{
+	mpv_send(&player, "[\"set_property\",\"loop-playlist\",\"%s\"]", repeat == REPEAT_LIST ? "inf" : "no");
+	mpv_send(&player, "[\"set_property\",\"loop-file\",\"%s\"]", repeat == REPEAT_SONG ? "inf" : "no");
+	mpv_shuffle(&player, shuffle);
+}
+
+static void show_modes(void)
+{
+	view.shuffle.pressed = shuffle;
+	view.repeat.pressed = repeat != REPEAT_OFF;
+	ui_label_set(&view.repeat.label, view.ctx.r, view.ctx.font, ui_text, "%s", repeat_names[repeat]);
+}
+
 /* Queues every track of the open folder and starts at entry `at`. */
 static void play_from(int at)
 {
@@ -164,6 +184,7 @@ static void play_from(int at)
 		return;
 	}
 	mpv_send(&player, "[\"stop\"]");
+	send_modes();
 	for (int i = 0; i < view.count; i++) {
 		if (view.entries[i].dir || !entry_path(&view.entries[i], path, sizeof(path)))
 			continue;
@@ -222,6 +243,11 @@ static void music_open(const struct app_ctx *ctx, const SDL_Rect *area)
 	view.area = *area;
 	view.line_h = TTF_FontLineSkip(ctx->font);
 	view.row_h = area->h / 11;
+	/* Title bar: the folder on the left, Shuffle and Repeat on the right. */
+	view.repeat.rect = (SDL_Rect){ area->x + area->w - area->w / 4, area->y, area->w / 4, view.row_h };
+	view.shuffle.rect = (SDL_Rect){ view.repeat.rect.x - gap - area->w / 5, area->y, area->w / 5, view.row_h };
+	ui_label_set(&view.shuffle.label, ctx->r, ctx->font, ui_text, "Shuffle");
+	show_modes();
 
 	/* From the bottom up: buttons, seek bar, title line; the list gets the rest. */
 	y = area->y + area->h - unit;
@@ -234,7 +260,7 @@ static void music_open(const struct app_ctx *ctx, const SDL_Rect *area)
 	y -= gap + unit / 2;
 	view.bar = (SDL_Rect){ area->x, y, area->w, unit / 2 };
 	y -= gap / 2 + view.line_h;
-	view.list = (SDL_Rect){ area->x, area->y + view.line_h + gap / 2, area->w, 0 };
+	view.list = (SDL_Rect){ area->x, area->y + view.row_h + gap / 2, area->w, 0 };
 	view.list.h = y - gap - view.list.y;
 
 	ui_label_set(&view.prev.label, ctx->r, ctx->font, ui_text, "Prev");
@@ -305,6 +331,14 @@ static bool music_event(const SDL_Event *ev)
 			mpv_send(&player, "[\"playlist-next\"]");
 		} else if (ui_hit(&view.stop.rect, x, y)) {
 			mpv_send(&player, "[\"stop\"]");
+		} else if (ui_hit(&view.shuffle.rect, x, y)) {
+			shuffle = !shuffle;
+			send_modes();
+			show_modes();
+		} else if (ui_hit(&view.repeat.rect, x, y)) {
+			repeat = (repeat + 1) % REPEAT_COUNT;
+			send_modes();
+			show_modes();
 		} else {
 			return false;
 		}
@@ -413,7 +447,9 @@ static void music_draw(void)
 	double at = view.seeking ? view.seek_to : view.st.pos;
 	SDL_Rect fill = view.bar;
 
-	ui_label_draw(&view.folder, r, view.area.x, view.area.y);
+	ui_label_draw(&view.folder, r, view.area.x, view.area.y + (view.row_h - view.folder.h) / 2);
+	ui_button_draw(&view.shuffle, r);
+	ui_button_draw(&view.repeat, r);
 	if (view.count)
 		draw_rows(r);
 	else
@@ -453,6 +489,8 @@ static void music_close(void)
 	ui_label_free(&view.play.label);
 	ui_label_free(&view.next.label);
 	ui_label_free(&view.stop.label);
+	ui_label_free(&view.shuffle.label);
+	ui_label_free(&view.repeat.label);
 	ui_label_free(&view.vol.caption);
 }
 

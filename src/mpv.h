@@ -35,6 +35,9 @@ struct mpv {
 	bool starting;
 	/* False while nobody is looking: mpv is then told to quit once it runs idle. */
 	bool watched;
+	/* While on, a random other track is moved up to play next each time one starts. */
+	bool shuffle;
+	int asked_count;
 	struct mpv_state st;
 };
 
@@ -52,6 +55,8 @@ void mpv_send(struct mpv *m, const char *fmt, ...) __attribute__((format(printf,
 void mpv_quote(char *out, size_t n, const char *s);
 /* Reports the play position (one event a second) only while on. */
 void mpv_watch(struct mpv *m, bool on);
+/* Shuffle picks the next track at random, never the current or the one before it. */
+void mpv_shuffle(struct mpv *m, bool on);
 void mpv_quit(struct mpv *m);
 
 #endif
