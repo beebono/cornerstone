@@ -11,6 +11,9 @@ local overlay = mp.create_osd_overlay('ass-events')
 -- 0 is fully shown, 255 hidden.
 local alpha = 255
 local drag, seek_to
+-- Where the last seek was sent and when. Until mpv has caught up, the bar shows
+-- this, not the old position mpv still reports while it fetches the new spot.
+local sought, sought_at
 local hide_timer, fade_timer, tick
 
 local function layout()
@@ -84,9 +87,13 @@ local function render()
     local duration = mp.get_property_number('duration', 0)
     local position = mp.get_property_number('time-pos', 0)
     local played = duration > 0 and position / duration or 0
-    if drag == 'seek' and seek_to then
-        played = seek_to
-        position = seek_to * duration
+    if sought and mp.get_time() - sought_at > 0.5 and not mp.get_property_bool('seeking') then
+        sought = nil
+    end
+    local target = drag == 'seek' and seek_to or sought
+    if target then
+        played = target
+        position = target * duration
     end
     local volume = mp.get_property_number('volume', 100)
 
@@ -146,6 +153,14 @@ show = function()
     render()
 end
 
+local function seek(to)
+    if to == sought then
+        return
+    end
+    sought, sought_at = to, mp.get_time()
+    mp.commandv('seek', string.format('%.3f', to * 100), 'absolute-percent')
+end
+
 local function drag_to(L, x)
     if drag == 'seek' then
         seek_to = fraction(L.seek, x)
@@ -177,6 +192,8 @@ local function on_touch(event)
         elseif inside(L.seek, x, y, L.u * 0.4) then
             drag = 'seek'
             drag_to(L, x)
+            -- Jump on the touch itself; a drag seeks again where it ends.
+            seek(seek_to)
         elseif inside(L.volume, x, y, L.u * 0.4) then
             drag = 'volume'
             drag_to(L, x)
@@ -187,7 +204,7 @@ local function on_touch(event)
         show()
     elseif event.event == 'up' then
         if drag == 'seek' and seek_to then
-            mp.commandv('seek', string.format('%.3f', seek_to * 100), 'absolute-percent')
+            seek(seek_to)
         end
         local was_dragging = drag
         drag, seek_to = nil, nil
@@ -211,7 +228,7 @@ mp.observe_property('pause', 'bool', function() if alpha < 255 then render() end
 mp.observe_property('osd-dimensions', 'native', function() if alpha < 255 then render() end end)
 -- Show the controls for a moment when a video starts, so they can be found.
 mp.register_event('file-loaded', function()
-    drag, seek_to = nil, nil
+    drag, seek_to, sought = nil, nil, nil
     show()
 end)
 mp.register_event('end-file', hide)
