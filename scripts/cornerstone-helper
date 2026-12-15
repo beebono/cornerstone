@@ -1,0 +1,27 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Applies changes for Cornerstone through the ROCKNIX tools, so it never
+# hardcodes governor paths or writes system.cfg itself.
+
+if [ -z "${HW_DEVICE}" ]; then
+  . /etc/profile
+else
+  . /etc/profile.d/001-functions
+  . /etc/profile.d/099-freqfunctions
+fi
+
+case "$1" in
+  cpu-gov) set_cpu_gov "$2" ;;
+  gpu-gov) set_gpu_gov "$2" ;;
+  brightness) brightness set "$2" "$3" >/dev/null ;;
+  volume) volume "$2" ;;
+  fan)
+    set_setting cooling.profile "$2"
+    systemctl restart fancontrol
+    ;;
+  set) set_setting "$2" "$3" ;;
+  *)
+    echo "usage: $0 cpu-gov|gpu-gov <governor> | brightness <screen> <percent> | volume <percent> | fan <profile> | set <key> <value>" >&2
+    exit 1
+    ;;
+esac
