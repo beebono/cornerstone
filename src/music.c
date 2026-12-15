@@ -113,12 +113,13 @@ static void load_folder(void)
 
 static void format_time(double seconds, char *out, size_t n)
 {
-	long s = seconds > 0 ? (long)seconds : 0;
+	/* Capped so the result always fits a short label. */
+	int s = seconds > 0 ? (seconds < 359999 ? (int)seconds : 359999) : 0;
 
 	if (s >= 3600)
-		snprintf(out, n, "%ld:%02ld:%02ld", s / 3600, s / 60 % 60, s % 60);
+		snprintf(out, n, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60);
 	else
-		snprintf(out, n, "%ld:%02ld", s / 60, s % 60);
+		snprintf(out, n, "%d:%02d", s / 60, s % 60);
 }
 
 /* Brings the labels in line with what mpv last reported. */

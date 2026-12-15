@@ -350,7 +350,7 @@ static int reader(void *data)
 	if (fd < 0)
 		return 0;
 
-	while ((got = read(fd, buf + len, sizeof(buf) - 1 - len)) > 0) {
+	while (len < sizeof(buf) - 1 && (got = read(fd, buf + len, sizeof(buf) - 1 - len)) > 0) {
 		bool redraw = false;
 		char *line = buf, *end;
 
@@ -363,7 +363,7 @@ static int reader(void *data)
 		}
 		len = strlen(line);
 		/* A line longer than the buffer can only be dropped. */
-		if (len == sizeof(buf) - 1)
+		if (len >= sizeof(buf) - 1)
 			len = 0;
 		memmove(buf, line, len);
 		if (redraw)
