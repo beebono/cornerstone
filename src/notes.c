@@ -482,8 +482,7 @@ static void notes_draw(void)
 		ui_label_draw(&view.caption, r, view.header.x, view.header.y + (view.header.h - view.caption.h) / 2);
 	}
 
-	SDL_SetRenderDrawColor(r, 0x1c, 0x1f, 0x27, 0xff);
-	SDL_RenderFillRect(r, &body);
+	ui_fill(r, &body, ui_theme.field);
 	if (!note.len && !view.editing) {
 		ui_label_draw(&view.hint, r, box.x, box.y);
 		return;
@@ -505,7 +504,7 @@ static void notes_draw(void)
 		SDL_Rect cursor = { box.x + view.cursor_x, box.y + (cursor_line() - view.scroll) * view.line_h,
 				    view.line_h / 12 + 1, view.line_h };
 
-		SDL_SetRenderDrawColor(r, 0x4c, 0x8d, 0xf6, 0xff);
+		SDL_SetRenderDrawColor(r, ui_theme.accent.r, ui_theme.accent.g, ui_theme.accent.b, 0xff);
 		SDL_RenderFillRect(r, &cursor);
 	}
 }

@@ -503,8 +503,7 @@ static void youtube_draw(void)
 
 		if (row.y >= view.list.y + view.list.h)
 			break;
-		SDL_SetRenderDrawColor(r, 0x2a, 0x2e, 0x38, 0xff);
-		SDL_RenderFillRect(r, &row);
+		ui_fill(r, &row, ui_theme.surface);
 		ui_label_set_fit(title, r, view.ctx.font, ui_text, row.w - 2 * pad, results[i].title);
 		ui_label_set_fit(info, r, view.ctx.font, ui_muted, row.w - 2 * pad, results[i].info);
 		ui_label_draw(title, r, row.x + pad, row.y + (row.h - 2 * view.line_h) / 2);

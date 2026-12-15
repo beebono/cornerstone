@@ -426,11 +426,7 @@ static void draw_rows(SDL_Renderer *r)
 
 		if (row.y >= view.list.y + view.list.h)
 			break;
-		if (playing)
-			SDL_SetRenderDrawColor(r, 0x2c, 0x4a, 0x7c, 0xff);
-		else
-			SDL_SetRenderDrawColor(r, 0x2a, 0x2e, 0x38, 0xff);
-		SDL_RenderFillRect(r, &row);
+		ui_fill(r, &row, playing ? ui_theme.selected : ui_theme.surface);
 		ui_label_set_fit(label, r, view.ctx.font, ui_text, row.w - 3 * pad - view.enter.w, e->name);
 		ui_label_draw(label, r, row.x + pad, row.y + (row.h - label->h) / 2);
 		if (e->dir)
@@ -454,7 +450,6 @@ static void music_draw(void)
 	SDL_Renderer *r = view.ctx.r;
 	int text_y = view.bar.y - view.area.h / 80 - view.line_h;
 	double at = view.seeking ? view.seek_to : view.st.pos;
-	SDL_Rect fill = view.bar;
 
 	ui_label_draw(&view.folder, r, view.area.x, view.area.y + (view.row_h - view.folder.h) / 2);
 	ui_button_draw(&view.shuffle, r);
@@ -466,13 +461,10 @@ static void music_draw(void)
 
 	ui_label_draw(&view.title, r, view.area.x, text_y);
 	ui_label_draw(&view.time, r, view.area.x + view.area.w - view.time.w, text_y);
-	SDL_SetRenderDrawColor(r, 0x2a, 0x2e, 0x38, 0xff);
-	SDL_RenderFillRect(r, &view.bar);
-	if (!view.st.idle && view.st.duration > 0) {
-		fill.w = (int)(view.bar.w * (at < view.st.duration ? at / view.st.duration : 1.0));
-		SDL_SetRenderDrawColor(r, 0x4c, 0x8d, 0xf6, 0xff);
-		SDL_RenderFillRect(r, &fill);
-	}
+	if (!view.st.idle && view.st.duration > 0)
+		ui_bar(r, &view.bar, at / view.st.duration);
+	else
+		ui_bar(r, &view.bar, -1);
 	ui_button_draw(&view.prev, r);
 	ui_button_draw(&view.play, r);
 	ui_button_draw(&view.next, r);

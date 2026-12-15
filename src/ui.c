@@ -84,18 +84,185 @@ bool ui_hit(const SDL_Rect *rect, int x, int y)
 	return SDL_PointInRect(&p, rect);
 }
 
-void ui_button_draw(const struct ui_button *b, SDL_Renderer *r)
+#define RGB(hex) { ((hex) >> 16) & 0xff, ((hex) >> 8) & 0xff, (hex) & 0xff, 0xff }
+
+static const struct ui_theme themes[] = {
+	{ "slate", RGB(0x14161c), RGB(0x2a2e38), RGB(0x505868), RGB(0x1c1f27), RGB(0xc0504d), RGB(0x6a3432),
+	  RGB(0xe6e8ec), RGB(0x9aa0ac), 0, false },
+	{ "graphite", RGB(0x18181a), RGB(0x2b2b2e), RGB(0x4a4a4f), RGB(0x202022), RGB(0xb5413c), RGB(0x5a2a28),
+	  RGB(0xececec), RGB(0xa0a0a4), 3, true },
+	{ "ember", RGB(0x1c1a1a), RGB(0x322e2e), RGB(0x7a3531), RGB(0x242121), RGB(0xa83e3a), RGB(0x5c2b29),
+	  RGB(0xefeaea), RGB(0xa89e9e), 10, true },
+	{ "oled", RGB(0x000000), RGB(0x1c1c1e), RGB(0x3a3a3d), RGB(0x0c0c0d), RGB(0xc2453f), RGB(0x5e2623),
+	  RGB(0xe8e8e8), RGB(0x8e8e93), 6, true },
+	{ "light", RGB(0xe9e9eb), RGB(0xd2d2d6), RGB(0xb4b4ba), RGB(0xf6f6f7), RGB(0xa93a36), RGB(0xe3b9b6),
+	  RGB(0x1d1d1f), RGB(0x5f5f66), 6, true },
+};
+
+struct ui_theme ui_theme;
+SDL_Color ui_text;
+SDL_Color ui_muted;
+static int theme_unit;
+
+void ui_theme_select(const char *name, int unit)
 {
-	if (b->pressed)
-		SDL_SetRenderDrawColor(r, 0x50, 0x58, 0x68, 0xff);
-	else
-		SDL_SetRenderDrawColor(r, 0x2a, 0x2e, 0x38, 0xff);
-	SDL_RenderFillRect(r, &b->rect);
-	ui_label_draw_centered(&b->label, r, &b->rect);
+	ui_theme = themes[0];
+	for (size_t i = 0; name && i < SDL_arraysize(themes); i++)
+		if (strcmp(name, themes[i].name) == 0)
+			ui_theme = themes[i];
+	ui_text = ui_theme.text;
+	ui_muted = ui_theme.muted;
+	theme_unit = unit;
 }
 
-const SDL_Color ui_text = { 0xe6, 0xe8, 0xec, 0xff };
-const SDL_Color ui_muted = { 0x9a, 0xa0, 0xac, 0xff };
+const char *const *ui_theme_names(void)
+{
+	static const char *names[SDL_arraysize(themes) + 1];
+
+	for (size_t i = 0; i < SDL_arraysize(themes); i++)
+		names[i] = themes[i].name;
+	return names;
+}
+
+/* One quarter circle per radius in use, white so it can be tinted. Few radii
+ * are ever needed; the oldest is replaced when the table is full. */
+#define CORNERS 8
+static struct {
+	int radius;
+	SDL_Texture *tex;
+} corners[CORNERS];
+static int next_corner;
+
+static SDL_Texture *corner_texture(SDL_Renderer *r, int radius)
+{
+	SDL_Surface *s;
+	SDL_Texture *tex;
+
+	for (int i = 0; i < CORNERS; i++)
+		if (corners[i].tex && corners[i].radius == radius)
+			return corners[i].tex;
+	s = SDL_CreateRGBSurfaceWithFormat(0, radius, radius, 32, SDL_PIXELFORMAT_ARGB8888);
+	if (!s)
+		return NULL;
+	/* Top-left corner: the circle's centre is at the bottom right. Each pixel's
+	 * alpha is the share of 4x4 sample points inside the circle. */
+	for (int y = 0; y < radius; y++) {
+		Uint32 *row = (Uint32 *)((Uint8 *)s->pixels + y * s->pitch);
+
+		for (int x = 0; x < radius; x++) {
+			int inside = 0;
+
+			for (int sy = 0; sy < 4; sy++) {
+				for (int sx = 0; sx < 4; sx++) {
+					double dx = radius - (x + (sx + 0.5) / 4);
+					double dy = radius - (y + (sy + 0.5) / 4);
+
+					inside += dx * dx + dy * dy <= (double)radius * radius;
+				}
+			}
+			row[x] = ((Uint32)(inside * 255 / 16) << 24) | 0xffffff;
+		}
+	}
+	tex = SDL_CreateTextureFromSurface(r, s);
+	SDL_FreeSurface(s);
+	if (!tex)
+		return NULL;
+	SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+	if (corners[next_corner].tex)
+		SDL_DestroyTexture(corners[next_corner].tex);
+	corners[next_corner].tex = tex;
+	corners[next_corner].radius = radius;
+	next_corner = (next_corner + 1) % CORNERS;
+	return tex;
+}
+
+static void fill_round(SDL_Renderer *r, const SDL_Rect *rect, SDL_Color c, int radius)
+{
+	SDL_Texture *tex;
+
+	if (radius > rect->w / 2)
+		radius = rect->w / 2;
+	if (radius > rect->h / 2)
+		radius = rect->h / 2;
+	SDL_SetRenderDrawColor(r, c.r, c.g, c.b, 0xff);
+	tex = radius >= 2 ? corner_texture(r, radius) : NULL;
+	if (!tex) {
+		SDL_RenderFillRect(r, rect);
+		return;
+	}
+	SDL_Rect parts[3] = {
+		{ rect->x + radius, rect->y, rect->w - 2 * radius, rect->h },
+		{ rect->x, rect->y + radius, radius, rect->h - 2 * radius },
+		{ rect->x + rect->w - radius, rect->y + radius, radius, rect->h - 2 * radius },
+	};
+	SDL_RenderFillRects(r, parts, 3);
+	SDL_SetTextureColorMod(tex, c.r, c.g, c.b);
+	for (int i = 0; i < 4; i++) {
+		SDL_Rect dst = { i % 2 ? rect->x + rect->w - radius : rect->x,
+				 i / 2 ? rect->y + rect->h - radius : rect->y, radius, radius };
+
+		SDL_RenderCopyEx(r, tex, NULL, &dst, 0, NULL,
+				 (i % 2 ? SDL_FLIP_HORIZONTAL : 0) | (i / 2 ? SDL_FLIP_VERTICAL : 0));
+	}
+}
+
+void ui_fill(SDL_Renderer *r, const SDL_Rect *rect, SDL_Color color)
+{
+	fill_round(r, rect, color, theme_unit * ui_theme.radius / 10);
+}
+
+void ui_bar(SDL_Renderer *r, const SDL_Rect *track, double fraction)
+{
+	/* With handles the track is a thin rounded line and the handle carries the touch target's height. */
+	SDL_Rect line = *track;
+	SDL_Rect fill;
+	int knob = track->h;
+
+	bool empty = fraction < 0;
+
+	if (fraction < 0)
+		fraction = 0;
+	if (fraction > 1)
+		fraction = 1;
+	if (ui_theme.handles) {
+		line.h = track->h / 3;
+		line.y += (track->h - line.h) / 2;
+	}
+	fill = line;
+	fill.w = (int)(line.w * fraction);
+	if (!ui_theme.handles) {
+		ui_fill(r, &line, ui_theme.surface);
+		if (fill.w > 0)
+			ui_fill(r, &fill, ui_theme.accent);
+		return;
+	}
+	fill_round(r, &line, ui_theme.surface, line.h / 2);
+	if (empty)
+		return;
+	/* The handle's centre runs from one end of the line to the other, kept inside it. */
+	int cx = line.x + knob / 2 + (int)((line.w - knob) * fraction);
+	SDL_Rect handle = { cx - knob / 2, track->y, knob, knob };
+
+	fill.w = cx - line.x;
+	if (fill.w > line.h)
+		fill_round(r, &fill, ui_theme.accent, line.h / 2);
+	fill_round(r, &handle, ui_theme.text, knob / 2);
+}
+
+void ui_free(void)
+{
+	for (int i = 0; i < CORNERS; i++) {
+		if (corners[i].tex)
+			SDL_DestroyTexture(corners[i].tex);
+		corners[i].tex = NULL;
+	}
+}
+
+void ui_button_draw(const struct ui_button *b, SDL_Renderer *r)
+{
+	ui_fill(r, &b->rect, b->pressed ? ui_theme.raised : ui_theme.surface);
+	ui_label_draw_centered(&b->label, r, &b->rect);
+}
 
 int ui_slider_value_at(const struct ui_slider *s, int x)
 {
@@ -110,14 +277,9 @@ void ui_slider_draw(const struct ui_slider *s, SDL_Renderer *r)
 {
 	int th = s->rect.h * 2 / 5;
 	SDL_Rect track = { s->rect.x, s->rect.y + s->rect.h - th, s->rect.w, th };
-	SDL_Rect fill = track;
 
-	fill.w = track.w * s->value / 100;
 	ui_label_draw(&s->caption, r, s->rect.x, s->rect.y);
-	SDL_SetRenderDrawColor(r, 0x2a, 0x2e, 0x38, 0xff);
-	SDL_RenderFillRect(r, &track);
-	SDL_SetRenderDrawColor(r, 0x4c, 0x8d, 0xf6, 0xff);
-	SDL_RenderFillRect(r, &fill);
+	ui_bar(r, &track, s->value / 100.0);
 }
 
 int ui_option_hit(const struct ui_option *o, int x, int y)
@@ -140,8 +302,7 @@ void ui_option_draw(const struct ui_option *o, SDL_Renderer *r)
 	int size = o->box.h / 5;
 
 	ui_label_draw(&o->caption, r, o->rect.x, o->rect.y + (o->rect.h - o->caption.h) / 2);
-	SDL_SetRenderDrawColor(r, 0x2a, 0x2e, 0x38, 0xff);
-	SDL_RenderFillRect(r, &o->box);
+	ui_fill(r, &o->box, ui_theme.surface);
 	ui_label_draw_centered(&o->value, r, &o->box);
 	SDL_SetRenderDrawColor(r, ui_muted.r, ui_muted.g, ui_muted.b, 0xff);
 	chevron(r, o->box.x + size * 3 / 2, o->box.y + o->box.h / 2, size, -1);
@@ -154,11 +315,8 @@ void ui_check_draw(const struct ui_check *c, SDL_Renderer *r)
 	SDL_Rect box = { c->rect.x, c->rect.y + (c->rect.h - side) / 2, side, side };
 	SDL_Rect mark = { box.x + side / 4, box.y + side / 4, side - side / 2, side - side / 2 };
 
-	SDL_SetRenderDrawColor(r, 0x2a, 0x2e, 0x38, 0xff);
-	SDL_RenderFillRect(r, &box);
-	if (c->checked) {
-		SDL_SetRenderDrawColor(r, 0x4c, 0x8d, 0xf6, 0xff);
-		SDL_RenderFillRect(r, &mark);
-	}
+	ui_fill(r, &box, ui_theme.surface);
+	if (c->checked)
+		ui_fill(r, &mark, ui_theme.accent);
 	ui_label_draw(&c->caption, r, box.x + side + side / 2, c->rect.y + (c->rect.h - c->caption.h) / 2);
 }

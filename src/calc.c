@@ -178,8 +178,7 @@ static void calc_draw(void)
 {
 	SDL_Renderer *r = view.ctx.r;
 
-	SDL_SetRenderDrawColor(r, 0x1c, 0x1f, 0x27, 0xff);
-	SDL_RenderFillRect(r, &view.display);
+	ui_fill(r, &view.display, ui_theme.field);
 	ui_label_draw(&view.text, r, view.display.x + view.display.w - view.text.w - view.display.h / 4,
 		      view.display.y + (view.display.h - view.text.h) / 2);
 	for (int i = 0; i < KEYS; i++)

@@ -441,8 +441,7 @@ static void reader_draw(void)
 		return;
 	}
 
-	SDL_SetRenderDrawColor(r, 0x1c, 0x1f, 0x27, 0xff);
-	SDL_RenderFillRect(r, &view.page);
+	ui_fill(r, &view.page, ui_theme.field);
 	if (view.tex) {
 		SDL_Rect dst = page_dest();
 

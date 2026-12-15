@@ -54,8 +54,42 @@ struct ui_check {
 	bool checked;
 };
 
-extern const SDL_Color ui_text;
-extern const SDL_Color ui_muted;
+/* Colours and shapes for everything drawn. Picked once at startup, before any
+ * label is made, since labels keep the colour they were rendered with. */
+struct ui_theme {
+	const char *name;
+	SDL_Color bg;
+	/* Buttons, rows, slider tracks. */
+	SDL_Color surface;
+	/* A button while touched or switched on. */
+	SDL_Color raised;
+	/* Sunken areas: text boxes, the calculator display, the page behind a document. */
+	SDL_Color field;
+	SDL_Color accent;
+	/* A list row for what is playing. */
+	SDL_Color selected;
+	SDL_Color text, muted;
+	/* Corner radius in tenths of the unit given to ui_theme_select(); 0 is square. */
+	int radius;
+	/* Round handles on sliders and seek bars. */
+	bool handles;
+};
+
+extern struct ui_theme ui_theme;
+extern SDL_Color ui_text;
+extern SDL_Color ui_muted;
+
+/* name may be NULL for the default; unit is the small font's pixel size. */
+void ui_theme_select(const char *name, int unit);
+/* Names of the built-in themes, NULL-terminated, for trying them out. */
+const char *const *ui_theme_names(void);
+/* Filled rectangle with the theme's corners. */
+void ui_fill(SDL_Renderer *r, const SDL_Rect *rect, SDL_Color color);
+/* A track filled up to fraction (0..1) in the accent colour, with a handle if the
+ * theme has them. A negative fraction draws the bare track. */
+void ui_bar(SDL_Renderer *r, const SDL_Rect *track, double fraction);
+/* Frees the textures kept for round corners. */
+void ui_free(void);
 
 bool ui_hit(const SDL_Rect *rect, int x, int y);
 void ui_button_draw(const struct ui_button *b, SDL_Renderer *r);

@@ -150,7 +150,7 @@ static void draw(struct app *a)
 	int m = margin(a);
 	int y = m;
 
-	SDL_SetRenderDrawColor(r, 0x14, 0x16, 0x1c, 0xff);
+	SDL_SetRenderDrawColor(r, ui_theme.bg.r, ui_theme.bg.g, ui_theme.bg.b, 0xff);
 	SDL_RenderClear(r);
 
 	/* An open app takes the clock bar's space; a dimmed panel always shows the clock. */
@@ -342,6 +342,7 @@ static void cleanup(struct app *a)
 	if (a->panel_ready) {
 		drawer_free(&a->drawer);
 		panel_free(&a->panel);
+		ui_free();
 	}
 	ui_label_free(&a->clock);
 	ui_label_free(&a->battery);
@@ -412,6 +413,7 @@ static bool init(struct app *a, int win_w, int win_h)
 		return false;
 	}
 
+	ui_theme_select(getenv("CORNERSTONE_THEME"), a->h / 20);
 	sysfs_init();
 	helper_init();
 	metrics_init(&a->metrics);
