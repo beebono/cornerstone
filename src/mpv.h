@@ -38,6 +38,10 @@ struct mpv {
 	/* While on, a random other track is moved up to play next each time one starts. */
 	bool shuffle;
 	int asked_count;
+	/* The one track shuffle has out of place: its own index and where it is now; -1 for none. */
+	int moved_from, moved_at;
+	/* List indexes of the current track and the one played before it. */
+	int playing, played_before;
 	struct mpv_state st;
 };
 

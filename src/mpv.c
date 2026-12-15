@@ -25,6 +25,11 @@ static const char *const observed[] = {
 	[P_VOLUME] = "volume",		 [P_PATH] = "path",
 };
 
+static void forget_shuffle(struct mpv *m)
+{
+	m->moved_from = m->moved_at = m->playing = m->played_before = -1;
+}
+
 void mpv_init(struct mpv *m, const char *name)
 {
 	char path[SYSFS_PATH_MAX];
@@ -34,6 +39,7 @@ void mpv_init(struct mpv *m, const char *name)
 	m->lock = SDL_CreateMutex();
 	m->event = SDL_RegisterEvents(1);
 	m->fd = -1;
+	forget_shuffle(m);
 	srand((unsigned)time(NULL));
 	sysfs_resolve(path, sizeof(path), "/run/cornerstone");
 	sysfs_make_dirs(path);
@@ -229,25 +235,52 @@ static void ask_position(struct mpv *m)
 		send(m->fd, line, (size_t)len, MSG_NOSIGNAL);
 }
 
+/* Puts the track shuffle moved back where it came from, so the list is in its
+ * own order again. Returns where the track at `pos` is afterwards. */
+static int unshuffle(struct mpv *m, int pos)
+{
+	int from = m->moved_from, at = m->moved_at;
+	char json[64];
+
+	if (from < 0)
+		return pos;
+	/* mpv puts a track moved down the list just before the index named. */
+	snprintf(json, sizeof(json), "[\"playlist-move\",%d,%d]", at, at < from ? from + 1 : from);
+	send_locked(m, json);
+	m->moved_from = m->moved_at = -1;
+	if (pos == at)
+		return from;
+	if (pos > at)
+		pos--;
+	return pos >= from ? pos + 1 : pos;
+}
+
 /* Moves a random track to just after the current one, so that both mpv moving on
- * by itself and "next" land on it. The track before the current one is the one
- * played last, and is left out when there are enough others. */
+ * by itself and "next" land on it. Only that one track is ever out of place. The
+ * current track and the one played before it are never picked. */
 static void queue_random(struct mpv *m, int count, int pos)
 {
-	int skip = count > 2 && pos > 0 ? 2 : 1;
 	char json[64];
 	int pick;
 
-	if (count < 2 || pos < 0 || pos >= count)
+	if (count < 2 || pos < 0 || pos >= count) {
+		forget_shuffle(m);
 		return;
-	/* Candidates are every index except the last `skip` ending at pos. */
-	pick = rand() % (count - skip);
-	if (pick > pos - skip)
-		pick += skip;
+	}
+	pos = unshuffle(m, pos);
+	if (pos != m->playing) {
+		m->played_before = m->playing;
+		m->playing = pos;
+	}
+	do
+		pick = rand() % count;
+	while (pick == pos || (count > 2 && pick == m->played_before));
 	if (pick == pos + 1)
 		return;
 	snprintf(json, sizeof(json), "[\"playlist-move\",%d,%d]", pick, pos + 1);
 	send_locked(m, json);
+	m->moved_from = pick;
+	m->moved_at = pick < pos ? pos : pos + 1;
 }
 
 static void take_reply(struct mpv *m, const char *line)
@@ -316,6 +349,8 @@ static bool take_line(struct mpv *m, const char *line)
 		st->idle = strncmp(data, "true", 4) == 0;
 		if (st->idle) {
 			st->pos = st->duration = 0;
+			/* The list is gone, and what shuffle knew about it with it. */
+			forget_shuffle(m);
 			if (!m->watched)
 				send_locked(m, "[\"quit\"]");
 		}
@@ -399,6 +434,7 @@ static int reader(void *data)
 	m->fd = fd;
 	m->starting = false;
 	m->st = (struct mpv_state){ .running = fd >= 0, .idle = true };
+	forget_shuffle(m);
 	for (int i = P_TITLE; i <= P_PATH && fd >= 0; i++) {
 		snprintf(buf, sizeof(buf), "[\"observe_property\",%d,\"%s\"]", i, observed[i]);
 		send_locked(m, buf);
@@ -518,6 +554,8 @@ void mpv_shuffle(struct mpv *m, bool on)
 	m->shuffle = on;
 	if (on && !m->st.idle)
 		ask_position(m);
+	else if (!on)
+		unshuffle(m, 0);
 	SDL_UnlockMutex(m->lock);
 }
 
