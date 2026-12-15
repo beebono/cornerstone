@@ -6,7 +6,7 @@
 
 #include "apps.h"
 #include "game.h"
-#include "helper.h"
+#include "keyboard.h"
 #include "sysfs.h"
 #include "ui.h"
 
@@ -14,10 +14,8 @@
 #define NOTE_MAX 4096
 /* Only the end of a long note is drawn, which bounds the text texture. */
 #define TAIL_BYTES 1024
-/* While this is the window title, the KWin rule that refuses focus no longer
- * matches and the KWin script gives Cornerstone the keyboard. */
-#define TITLE_NORMAL "Cornerstone"
-#define TITLE_KEYBOARD "Cornerstone Keyboard"
+/* Share of the app area the keyboard takes while typing. */
+#define KEYBOARD_PERCENT 60
 
 static struct {
 	char text[NOTE_MAX];
@@ -35,6 +33,7 @@ static struct {
 	SDL_Texture *body;
 	int body_w, body_h;
 	bool editing;
+	struct keyboard keyboard;
 } view;
 
 static void make_dirs(char *path)
@@ -94,12 +93,12 @@ static SDL_Rect body_rect(void)
 {
 	int gap = view.area.h / 30;
 	int top = view.header.y + view.header.h + gap;
-	int bottom = view.area.y + view.area.h;
 
-	/* The on-screen keyboard may cover the lower part of the panel. */
+	/* While typing the caption goes away and the text sits beside the Done button. */
 	if (view.editing)
-		bottom = view.area.y + view.area.h * 55 / 100;
-	return (SDL_Rect){ view.area.x, top, view.area.w, bottom - top };
+		return (SDL_Rect){ view.area.x, view.area.y, view.toggle.rect.x - gap - view.area.x,
+				   view.area.h * (100 - KEYBOARD_PERCENT) / 100 - gap };
+	return (SDL_Rect){ view.area.x, top, view.area.w, view.area.y + view.area.h - top };
 }
 
 static void render(void)
@@ -124,7 +123,7 @@ static void render(void)
 		snprintf(buf, sizeof(buf), "%.*s", TAIL_BYTES, note.len ? start : "Tap here to write");
 
 	s = TTF_RenderUTF8_Blended_Wrapped(view.ctx.font, buf, note.len || view.editing ? ui_text : ui_muted,
-					   (Uint32)(view.area.w - 2 * pad));
+					   (Uint32)(body_rect().w - 2 * pad));
 	if (!s)
 		return;
 	view.body = SDL_CreateTextureFromSurface(view.ctx.r, s);
@@ -138,14 +137,15 @@ static void set_editing(bool on)
 	if (view.editing == on)
 		return;
 	view.editing = on;
-	SDL_SetWindowTitle(view.ctx.window, on ? TITLE_KEYBOARD : TITLE_NORMAL);
 	if (on) {
-		SDL_StartTextInput();
+		int h = view.area.h * KEYBOARD_PERCENT / 100;
+		SDL_Rect keys = { view.area.x, view.area.y + view.area.h - h, view.area.w, h };
+
+		keyboard_open(&view.keyboard, view.ctx.r, view.ctx.font, &keys);
 	} else {
-		SDL_StopTextInput();
+		keyboard_close(&view.keyboard);
 		save();
 	}
-	helper_run("keyboard", on ? "on" : "off", NULL);
 	ui_label_set(&view.toggle.label, view.ctx.r, view.ctx.font, ui_text, on ? "Done" : "Type");
 	render();
 }
@@ -197,42 +197,34 @@ static void notes_open(const struct app_ctx *ctx, const SDL_Rect *area)
 static bool notes_event(const SDL_Event *ev)
 {
 	SDL_Rect body = body_rect();
+	const char *text = NULL;
 
-	switch (ev->type) {
-	case SDL_MOUSEBUTTONDOWN:
-		if (ui_hit(&view.toggle.rect, ev->button.x, ev->button.y)) {
-			set_editing(!view.editing);
-			return true;
-		}
-		if (!view.editing && ui_hit(&body, ev->button.x, ev->button.y)) {
-			set_editing(true);
-			return true;
-		}
-		return false;
-	case SDL_TEXTINPUT:
-		if (!view.editing)
-			return false;
-		append(ev->text.text);
-		break;
-	case SDL_KEYDOWN:
-		if (!view.editing)
-			return false;
-		if (ev->key.keysym.sym == SDLK_BACKSPACE) {
-			erase_last();
-		} else if (ev->key.keysym.sym == SDLK_RETURN || ev->key.keysym.sym == SDLK_KP_ENTER) {
+	if (view.editing) {
+		enum keyboard_result result = keyboard_event(&view.keyboard, ev, &text);
+
+		if (result == KEYBOARD_TEXT)
+			append(text);
+		else if (result == KEYBOARD_ENTER)
 			append("\n");
-		} else if (ev->key.keysym.sym == SDLK_ESCAPE) {
-			set_editing(false);
+		else if (result == KEYBOARD_BACKSPACE)
+			erase_last();
+		if (result != KEYBOARD_NONE) {
+			if (result != KEYBOARD_REDRAW)
+				render();
 			return true;
-		} else {
-			return false;
 		}
-		break;
-	default:
-		return false;
 	}
-	render();
-	return true;
+	if (ev->type != SDL_MOUSEBUTTONDOWN)
+		return false;
+	if (ui_hit(&view.toggle.rect, ev->button.x, ev->button.y)) {
+		set_editing(!view.editing);
+		return true;
+	}
+	if (!view.editing && ui_hit(&body, ev->button.x, ev->button.y)) {
+		set_editing(true);
+		return true;
+	}
+	return false;
 }
 
 static void notes_draw(void)
@@ -241,9 +233,12 @@ static void notes_draw(void)
 	SDL_Rect body = body_rect();
 	int pad = view.area.h / 30;
 
-	ui_label_draw(&view.caption, r, view.header.x, view.header.y + (view.header.h - view.caption.h) / 2);
+	if (!view.editing)
+		ui_label_draw(&view.caption, r, view.header.x, view.header.y + (view.header.h - view.caption.h) / 2);
 	ui_button_draw(&view.toggle, r);
 
+	if (view.editing)
+		keyboard_draw(&view.keyboard);
 	SDL_SetRenderDrawColor(r, 0x1c, 0x1f, 0x27, 0xff);
 	SDL_RenderFillRect(r, &body);
 	if (!view.body)

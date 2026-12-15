@@ -10,20 +10,7 @@ else
   . /etc/profile.d/099-freqfunctions
 fi
 
-keyboard_visible() {
-  dbus-send --bus="unix:path=${XDG_RUNTIME_DIR:-/var/run/0-runtime-dir}/bus" --print-reply --dest=org.kde.KWin \
-    /VirtualKeyboard org.freedesktop.DBus.Properties.Get string:org.kde.kwin.VirtualKeyboard string:visible \
-    2>/dev/null | grep -q "boolean true"
-}
-
 case "$1" in
-  keyboard)
-    # kwin_keyboard only has a toggle, so check the state first.
-    case "$2" in
-      on) keyboard_visible || kwin_keyboard toggle ;;
-      off) keyboard_visible && kwin_keyboard toggle ;;
-    esac
-    ;;
   cpu-gov) set_cpu_gov "$2" ;;
   gpu-gov) set_gpu_gov "$2" ;;
   brightness) brightness set "$2" "$3" >/dev/null ;;
@@ -34,7 +21,7 @@ case "$1" in
     ;;
   set) set_setting "$2" "$3" ;;
   *)
-    echo "usage: $0 cpu-gov|gpu-gov <governor> | brightness <screen> <percent> | volume <percent> | fan <profile> | set <key> <value> | keyboard on|off" >&2
+    echo "usage: $0 cpu-gov|gpu-gov <governor> | brightness <screen> <percent> | volume <percent> | fan <profile> | set <key> <value>" >&2
     exit 1
     ;;
 esac

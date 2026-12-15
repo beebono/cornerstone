@@ -8,7 +8,6 @@
 #include <SDL_ttf.h>
 
 struct app_ctx {
-	SDL_Window *window;
 	SDL_Renderer *r;
 	TTF_Font *font;
 	TTF_Font *font_big;
