@@ -44,7 +44,11 @@ static struct {
 	int row_w[VISIBLE_MAX], row_h[VISIBLE_MAX];
 	int row_count;
 	int line_h;
+	int visible;
 	int scroll;
+	/* A touch in the text box: a drag scrolls, a tap places the cursor. */
+	bool touching, dragged;
+	int touch_x, touch_y, drag_y;
 	int cursor_x;
 	bool editing;
 	struct keyboard keyboard;
@@ -125,7 +129,8 @@ static SDL_Rect text_rect(void)
 {
 	SDL_Rect body = body_rect();
 
-	return (SDL_Rect){ body.x + pad(), body.y + pad(), body.w - 2 * pad(), body.h - 2 * pad() };
+	/* The right edge is kept free for the scroll arrows. */
+	return (SDL_Rect){ body.x + pad(), body.y + pad(), body.w - 3 * pad() - view.line_h / 2, body.h - 2 * pad() };
 }
 
 static size_t utf8_bytes(const char *s, int chars)
@@ -217,7 +222,8 @@ static void free_rows(void)
 	view.row_count = 0;
 }
 
-static void render(void)
+/* follow_cursor scrolls the cursor into view; a drag must not, or it would snap back. */
+static void render(bool follow_cursor)
 {
 	SDL_Rect box = text_rect();
 	char buf[LINE_BYTES];
@@ -228,10 +234,12 @@ static void render(void)
 		visible = 1;
 	if (visible > VISIBLE_MAX)
 		visible = VISIBLE_MAX;
+	view.visible = visible;
 	wrap(box.w);
 
-	if (view.editing) {
+	if (view.editing)
 		at = cursor_line();
+	if (view.editing && follow_cursor) {
 		if (at < view.scroll)
 			view.scroll = at;
 		if (at >= view.scroll + visible)
@@ -326,7 +334,7 @@ static void set_editing(bool on)
 		save();
 	}
 	ui_label_set(&view.toggle.label, view.ctx.r, view.ctx.font, ui_text, on ? "Done" : "Type");
-	render();
+	render(true);
 }
 
 static void insert(const char *text)
@@ -378,16 +386,53 @@ static void notes_open(const struct app_ctx *ctx, const SDL_Rect *area)
 	load(name);
 
 	ui_label_set(&view.caption, ctx->r, ctx->font, ui_muted, "Notes: %.48s", name);
-	ui_label_set(&view.hint, ctx->r, ctx->font, ui_muted, "Tap here to write");
+	ui_label_set(&view.hint, ctx->r, ctx->font, ui_muted, "Empty. Tap Type to write.");
 	ui_label_set(&view.toggle.label, ctx->r, ctx->font, ui_text, "Type");
 	ui_label_set(&view.left.label, ctx->r, ctx->font, ui_text, "<");
 	ui_label_set(&view.right.label, ctx->r, ctx->font, ui_text, ">");
-	render();
+	render(true);
+}
+
+static bool touch_event(const SDL_Event *ev)
+{
+	SDL_Rect body = body_rect();
+	int lines_moved;
+
+	switch (ev->type) {
+	case SDL_MOUSEBUTTONDOWN:
+		if (!ui_hit(&body, ev->button.x, ev->button.y))
+			return false;
+		view.touching = true;
+		view.dragged = false;
+		view.touch_x = ev->button.x;
+		view.touch_y = view.drag_y = ev->button.y;
+		return false;
+	case SDL_MOUSEMOTION:
+		if (!view.touching)
+			return false;
+		lines_moved = (ev->motion.y - view.drag_y) / view.line_h;
+		if (!lines_moved)
+			return false;
+		view.dragged = true;
+		view.drag_y += lines_moved * view.line_h;
+		view.scroll -= lines_moved;
+		render(false);
+		return true;
+	case SDL_MOUSEBUTTONUP:
+		if (!view.touching)
+			return false;
+		view.touching = false;
+		if (view.dragged || !view.editing)
+			return false;
+		place_cursor(view.touch_x, view.touch_y);
+		render(true);
+		return true;
+	}
+	return false;
 }
 
 static bool notes_event(const SDL_Event *ev)
 {
-	SDL_Rect body = body_rect();
 	const char *text = NULL;
 
 	if (view.editing) {
@@ -401,30 +446,41 @@ static bool notes_event(const SDL_Event *ev)
 			erase_before_cursor();
 		if (result != KEYBOARD_NONE) {
 			if (result != KEYBOARD_REDRAW)
-				render();
+				render(true);
 			return true;
 		}
 	}
-	if (ev->type != SDL_MOUSEBUTTONDOWN)
-		return false;
-	if (ui_hit(&view.toggle.rect, ev->button.x, ev->button.y)) {
-		set_editing(!view.editing);
-		return true;
+	if (ev->type == SDL_MOUSEBUTTONDOWN) {
+		if (ui_hit(&view.toggle.rect, ev->button.x, ev->button.y)) {
+			set_editing(!view.editing);
+			return true;
+		}
+		if (view.editing && ui_hit(&view.left.rect, ev->button.x, ev->button.y)) {
+			move_cursor(-1);
+			render(true);
+			return true;
+		}
+		if (view.editing && ui_hit(&view.right.rect, ev->button.x, ev->button.y)) {
+			move_cursor(1);
+			render(true);
+			return true;
+		}
 	}
-	if (!ui_hit(&body, ev->button.x, ev->button.y) && !view.editing)
-		return false;
-	if (!view.editing)
-		set_editing(true);
-	else if (ui_hit(&view.left.rect, ev->button.x, ev->button.y))
-		move_cursor(-1);
-	else if (ui_hit(&view.right.rect, ev->button.x, ev->button.y))
-		move_cursor(1);
-	else if (ui_hit(&body, ev->button.x, ev->button.y))
-		place_cursor(ev->button.x, ev->button.y);
-	else
-		return false;
-	render();
-	return true;
+	return touch_event(ev);
+}
+
+/* Points up (dir -1) or down (dir 1), with its flat side at y. */
+static void scroll_arrow(SDL_Renderer *r, int right, int y, int dir)
+{
+	int size = view.line_h / 2;
+	SDL_Color c = ui_muted;
+	SDL_Vertex v[3] = {
+		{ { (float)(right - size), (float)y }, c, { 0, 0 } },
+		{ { (float)right, (float)y }, c, { 0, 0 } },
+		{ { (float)right - size / 2.0f, (float)(y + dir * size * 3 / 4) }, c, { 0, 0 } },
+	};
+
+	SDL_RenderGeometry(r, NULL, v, 3, NULL, 0);
 }
 
 static void notes_draw(void)
@@ -457,7 +513,11 @@ static void notes_draw(void)
 			SDL_RenderCopy(r, view.rows[i], NULL, &dst);
 	}
 	SDL_RenderSetClipRect(r, NULL);
-	if (view.editing) {
+	if (view.scroll > 0)
+		scroll_arrow(r, body.x + body.w - pad(), body.y + pad() + view.line_h * 3 / 8, -1);
+	if (view.scroll + view.visible < line_count)
+		scroll_arrow(r, body.x + body.w - pad(), body.y + body.h - pad() - view.line_h * 3 / 8, 1);
+	if (view.editing && cursor_line() >= view.scroll && cursor_line() < view.scroll + view.visible) {
 		SDL_Rect cursor = { box.x + view.cursor_x, box.y + (cursor_line() - view.scroll) * view.line_h,
 				    view.line_h / 12 + 1, view.line_h };
 
