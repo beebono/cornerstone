@@ -7,6 +7,34 @@ local assdraw = require 'mp.assdraw'
 local SHOW_SECONDS = 4
 local FADE_STEP = 51
 
+-- Debugging: while DEBUG_SWITCH exists, touches and what mpv does with them
+-- are written to DEBUG_LOG. Checked once, when a video player starts.
+local DEBUG_SWITCH = '/storage/.config/cornerstone/overlay-debug'
+local DEBUG_LOG = '/tmp/cornerstone-overlay.log'
+local debug_file
+do
+    local switch = io.open(DEBUG_SWITCH)
+    if switch then
+        switch:close()
+        debug_file = io.open(DEBUG_LOG, 'a')
+    end
+end
+
+local function state()
+    return string.format('pos=%s dur=%s seeking=%s pause=%s cache-pause=%s core-idle=%s cached=%s',
+        tostring(mp.get_property_number('time-pos')), tostring(mp.get_property_number('duration')),
+        tostring(mp.get_property_bool('seeking')), tostring(mp.get_property_bool('pause')),
+        tostring(mp.get_property_bool('paused-for-cache')), tostring(mp.get_property_bool('core-idle')),
+        tostring(mp.get_property_number('demuxer-cache-duration')))
+end
+
+local function log(...)
+    if debug_file then
+        debug_file:write(string.format('%9.3f ', mp.get_time()), string.format(...), '\n')
+        debug_file:flush()
+    end
+end
+
 local overlay = mp.create_osd_overlay('ass-events')
 -- 0 is fully shown, 255 hidden.
 local alpha = 255
@@ -158,7 +186,19 @@ local function seek(to)
         return
     end
     sought, sought_at = to, mp.get_time()
-    mp.commandv('seek', string.format('%.3f', to * 100), 'absolute-percent')
+    log('SEEK to %.1f%% (%.1fs)  before: %s', to * 100, to * mp.get_property_number('duration', 0), state())
+    local ok, err = mp.commandv('seek', string.format('%.3f', to * 100), 'absolute-percent')
+    log('SEEK sent ok=%s err=%s', tostring(ok), tostring(err))
+    if debug_file then
+        -- Follow what mpv does for the next few seconds.
+        local left = 24
+        local follow
+        follow = mp.add_periodic_timer(0.25, function()
+            log('  after seek: %s', state())
+            left = left - 1
+            if left <= 0 then follow:kill() end
+        end)
+    end
 end
 
 local function drag_to(L, x)
@@ -176,6 +216,11 @@ local function on_touch(event)
         return
     end
     local x, y = mp.get_mouse_pos()
+    log('TOUCH %s%s at %d,%d  shown=%s drag=%s  on: %s', event.event, event.canceled and ' (canceled)' or '',
+        x, y, tostring(alpha == 0), tostring(drag),
+        inside(L.close, x, y) and 'close' or inside(L.pause, x, y) and 'pause'
+        or inside(L.seek, x, y, L.u * 0.4) and string.format('seek bar %.1f%%', fraction(L.seek, x) * 100)
+        or inside(L.volume, x, y, L.u * 0.4) and 'volume' or 'video')
     if event.event == 'down' then
         -- Cornerstone can't see touches on this window; this lets it wake the screen.
         mp.commandv('script-message', 'cornerstone-touch')
@@ -221,6 +266,7 @@ mp.add_forced_key_binding('MBTN_LEFT', 'cornerstone-touch', on_touch, { complex 
 mp.observe_property('mouse-pos', 'native', function(_, pos)
     local L = layout()
     if drag and pos and L then
+        log('MOVE to %d,%d while dragging %s', pos.x, pos.y, drag)
         drag_to(L, pos.x)
     end
 end)
@@ -232,3 +278,18 @@ mp.register_event('file-loaded', function()
     show()
 end)
 mp.register_event('end-file', hide)
+
+if debug_file then
+    log('--- overlay loaded, mpv %s', tostring(mp.get_property('mpv-version')))
+    mp.register_event('file-loaded', function()
+        log('FILE loaded: seekable=%s partially-seekable=%s network=%s format=%s video=%s  %s',
+            tostring(mp.get_property_bool('seekable')), tostring(mp.get_property_bool('partially-seekable')),
+            tostring(mp.get_property_bool('demuxer-via-network')), tostring(mp.get_property('file-format')),
+            tostring(mp.get_property('video-format')), state())
+    end)
+    mp.register_event('seek', function() log('EVENT seek started: %s', state()) end)
+    mp.register_event('playback-restart', function() log('EVENT playback-restart: %s', state()) end)
+    mp.observe_property('seeking', 'bool', function(_, v) log('seeking -> %s', tostring(v)) end)
+    mp.observe_property('paused-for-cache', 'bool', function(_, v) log('paused-for-cache -> %s', tostring(v)) end)
+    mp.observe_property('touch-pos', 'native', function(_, v) log('touch points: %d', v and #v or 0) end)
+end
