@@ -25,11 +25,14 @@ struct app_def {
 	/* Optional: step back inside the app. Returns false when there is nowhere left
 	 * to go, and the drawer then closes the app. */
 	bool (*back)(void);
+	/* Optional: called once when Cornerstone exits, open or not. */
+	void (*shutdown)(void);
 };
 
 extern const struct app_def calc_app;
 extern const struct app_def notes_app;
 extern const struct app_def sketch_app;
 extern const struct app_def reader_app;
+extern const struct app_def music_app;
 
 #endif
