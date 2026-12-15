@@ -22,10 +22,14 @@ struct app_def {
 	bool (*event)(const SDL_Event *ev);
 	void (*draw)(void);
 	void (*close)(void);
+	/* Optional: step back inside the app. Returns false when there is nowhere left
+	 * to go, and the drawer then closes the app. */
+	bool (*back)(void);
 };
 
 extern const struct app_def calc_app;
 extern const struct app_def notes_app;
 extern const struct app_def sketch_app;
+extern const struct app_def reader_app;
 
 #endif

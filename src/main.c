@@ -260,6 +260,11 @@ static bool handle_event(struct app *a, const SDL_Event *ev)
 		if (view_event(a, ev))
 			a->dirty = true;
 		break;
+	default:
+		/* Apps register their own event types for work finished in the background. */
+		if (ev->type >= SDL_USEREVENT && view_event(a, ev))
+			a->dirty = true;
+		break;
 	}
 	return true;
 }

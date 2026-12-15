@@ -6,7 +6,7 @@
 #define COLUMNS 3
 #define ROWS 3
 
-static const struct app_def *const apps[] = { &calc_app, &notes_app, &sketch_app };
+static const struct app_def *const apps[] = { &calc_app, &notes_app, &sketch_app, &reader_app };
 
 void drawer_init(struct drawer *d, const struct app_ctx *ctx)
 {
@@ -43,6 +43,8 @@ void drawer_show(struct drawer *d)
 
 void drawer_back(struct drawer *d)
 {
+	if (d->active && d->active->back && d->active->back())
+		return;
 	if (d->active) {
 		d->active->close();
 		d->active = NULL;
