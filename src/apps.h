@@ -26,5 +26,6 @@ struct app_def {
 
 extern const struct app_def calc_app;
 extern const struct app_def notes_app;
+extern const struct app_def sketch_app;
 
 #endif

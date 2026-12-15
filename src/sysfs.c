@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 static char root[SYSFS_PATH_MAX];
 
@@ -83,4 +84,16 @@ bool sysfs_write_long(const char *resolved, long value)
 		return false;
 	bool ok = fprintf(f, "%ld\n", value) > 0;
 	return fclose(f) == 0 && ok;
+}
+
+void sysfs_make_dirs(char *resolved)
+{
+	for (char *p = resolved + 1; *p; p++) {
+		if (*p != '/')
+			continue;
+		*p = '\0';
+		mkdir(resolved, 0755);
+		*p = '/';
+	}
+	mkdir(resolved, 0755);
 }

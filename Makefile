@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 PKG_CONFIG ?= pkg-config
-PKGS := sdl2 SDL2_ttf
+PKGS := sdl2 SDL2_ttf SDL2_image
 
 CFLAGS ?= -O2 -g
 CFLAGS += -std=c11 -Wall -Wextra -Wshadow -D_GNU_SOURCE

@@ -71,3 +71,13 @@ void game_name(const char *rom, char *name, size_t n)
 	if (dot && dot != name)
 		*dot = '\0';
 }
+
+void game_context_name(char *name, size_t n)
+{
+	char rom[1024];
+
+	if (game_current_rom(rom, sizeof(rom)))
+		game_name(rom, name, n);
+	else
+		snprintf(name, n, "General");
+}

@@ -18,4 +18,7 @@ bool sysfs_read_long(const char *resolved, long *value);
 bool sysfs_read_str(const char *resolved, char *out, size_t n);
 bool sysfs_write_long(const char *resolved, long value);
 
+/* mkdir -p; the path is modified while it runs and restored. */
+void sysfs_make_dirs(char *resolved);
+
 #endif

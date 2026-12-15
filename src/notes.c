@@ -2,7 +2,6 @@
 #include <errno.h>
 #include <stdio.h>
 #include <string.h>
-#include <sys/stat.h>
 
 #include "apps.h"
 #include "game.h"
@@ -54,18 +53,6 @@ static struct {
 	struct keyboard keyboard;
 } view;
 
-static void make_dirs(char *path)
-{
-	for (char *p = path + 1; *p; p++) {
-		if (*p != '/')
-			continue;
-		*p = '\0';
-		mkdir(path, 0755);
-		*p = '/';
-	}
-	mkdir(path, 0755);
-}
-
 static void load(const char *name)
 {
 	char dir[SYSFS_PATH_MAX];
@@ -76,7 +63,7 @@ static void load(const char *name)
 	note.path[0] = '\0';
 	if (!sysfs_resolve(dir, sizeof(dir), NOTES_DIR))
 		return;
-	make_dirs(dir);
+	sysfs_make_dirs(dir);
 	if (!sysfs_resolve(note.path, sizeof(note.path), NOTES_DIR "/%s.txt", name)) {
 		note.path[0] = '\0';
 		return;
@@ -364,7 +351,7 @@ static void erase_before_cursor(void)
 
 static void notes_open(const struct app_ctx *ctx, const SDL_Rect *area)
 {
-	char rom[1024], name[128];
+	char name[128];
 	int button_w = area->w / 5;
 	int gap = area->h / 30;
 
@@ -379,10 +366,7 @@ static void notes_open(const struct app_ctx *ctx, const SDL_Rect *area)
 	view.right.rect = view.left.rect;
 	view.right.rect.x = view.toggle.rect.x + button_w - view.right.rect.w;
 
-	if (game_current_rom(rom, sizeof(rom)))
-		game_name(rom, name, sizeof(name));
-	else
-		snprintf(name, sizeof(name), "General");
+	game_context_name(name, sizeof(name));
 	load(name);
 
 	ui_label_set(&view.caption, ctx->r, ctx->font, ui_muted, "Notes: %.48s", name);
