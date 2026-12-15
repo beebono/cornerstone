@@ -10,6 +10,7 @@
 #include <SDL_ttf.h>
 
 #include "backlight.h"
+#include "drawer.h"
 #include "helper.h"
 #include "metrics.h"
 #include "panel.h"
@@ -36,7 +37,9 @@ struct app {
 	struct ui_label clock;
 	struct ui_label stats[STAT_COUNT];
 	struct ui_label battery;
-	struct ui_button drawer;
+	/* Opens the app drawer from the home screen, and steps back out of it. */
+	struct ui_button nav;
+	struct drawer drawer;
 
 	Uint64 last_input;
 	Uint64 next_poll;
@@ -81,8 +84,9 @@ static void layout(struct app *a)
 	int top = top_height(a) + 2 * m;
 	SDL_Rect body = { m, top, a->w - 2 * m, a->h - top - bh - 2 * m };
 
-	a->drawer.rect = (SDL_Rect){ (a->w - bw) / 2, a->h - bh - m, bw, bh };
+	a->nav.rect = (SDL_Rect){ (a->w - bw) / 2, a->h - bh - m, bw, bh };
 	panel_layout(&a->panel, &body);
+	drawer_layout(&a->drawer, &body);
 }
 
 static int append(char *buf, size_t n, int len, const char *fmt, int value)
@@ -157,8 +161,11 @@ static void draw(struct app *a)
 			ui_label_draw(&a->stats[i], r, a->w - m - a->stats[i].w, y);
 			y += top_height(a) / STAT_COUNT;
 		}
-		panel_draw(&a->panel);
-		ui_button_draw(&a->drawer, r);
+		if (a->drawer.open)
+			drawer_draw(&a->drawer);
+		else
+			panel_draw(&a->panel);
+		ui_button_draw(&a->nav, r);
 	}
 
 	if (a->screenshot)
@@ -177,6 +184,20 @@ static bool note_input(struct app *a)
 	a->next_poll = 0;
 	a->dirty = true;
 	return true;
+}
+
+static bool view_event(struct app *a, const SDL_Event *ev)
+{
+	return a->drawer.open ? drawer_event(&a->drawer, ev) : panel_event(&a->panel, ev);
+}
+
+static void navigate(struct app *a)
+{
+	if (a->drawer.open)
+		drawer_back(&a->drawer);
+	else
+		drawer_show(&a->drawer);
+	ui_label_set(&a->nav.label, a->renderer, a->font_small, ui_text, a->drawer.open ? "Back" : "Apps");
 }
 
 static bool handle_event(struct app *a, const SDL_Event *ev)
@@ -214,20 +235,21 @@ static bool handle_event(struct app *a, const SDL_Event *ev)
 	case SDL_MOUSEBUTTONDOWN:
 		if (note_input(a))
 			break;
-		if (ui_hit(&a->drawer.rect, ev->button.x, ev->button.y)) {
-			a->drawer.pressed = true;
+		if (ui_hit(&a->nav.rect, ev->button.x, ev->button.y)) {
+			a->nav.pressed = true;
 			a->dirty = true;
-		} else if (panel_event(&a->panel, ev)) {
+		} else if (view_event(a, ev)) {
 			a->dirty = true;
 		}
 		break;
 	case SDL_MOUSEBUTTONUP:
 		a->last_input = SDL_GetTicks64();
-		if (a->drawer.pressed) {
-			a->drawer.pressed = false;
+		if (a->nav.pressed) {
+			a->nav.pressed = false;
 			a->dirty = true;
-			/* TODO: open the app drawer. */
-		} else if (panel_event(&a->panel, ev)) {
+			if (ui_hit(&a->nav.rect, ev->button.x, ev->button.y))
+				navigate(a);
+		} else if (view_event(a, ev)) {
 			a->dirty = true;
 		}
 		break;
@@ -235,7 +257,7 @@ static bool handle_event(struct app *a, const SDL_Event *ev)
 		if (!ev->motion.state)
 			break;
 		a->last_input = SDL_GetTicks64();
-		if (panel_event(&a->panel, ev))
+		if (view_event(a, ev))
 			a->dirty = true;
 		break;
 	}
@@ -303,13 +325,15 @@ static void run(struct app *a)
 static void cleanup(struct app *a)
 {
 	backlight_restore(&a->backlight);
-	if (a->panel_ready)
+	if (a->panel_ready) {
+		drawer_free(&a->drawer);
 		panel_free(&a->panel);
+	}
 	ui_label_free(&a->clock);
 	ui_label_free(&a->battery);
 	for (int i = 0; i < STAT_COUNT; i++)
 		ui_label_free(&a->stats[i]);
-	ui_label_free(&a->drawer.label);
+	ui_label_free(&a->nav.label);
 	if (a->font_big)
 		TTF_CloseFont(a->font_big);
 	if (a->font_small)
@@ -377,10 +401,11 @@ static bool init(struct app *a, int win_w, int win_h)
 	metrics_init(&a->metrics);
 	backlight_init(&a->backlight, getenv("DEVICE_SECOND_SCREEN_BACKLIGHT"));
 	panel_init(&a->panel, a->renderer, a->font_small, &a->metrics, &a->backlight);
+	drawer_init(&a->drawer, &(struct app_ctx){ a->renderer, a->font_small, a->font_big });
 	a->panel_ready = true;
 
 	layout(a);
-	ui_label_set(&a->drawer.label, a->renderer, a->font_small, ui_text, "Apps");
+	ui_label_set(&a->nav.label, a->renderer, a->font_small, ui_text, "Apps");
 	a->last_input = SDL_GetTicks64();
 	a->dirty = true;
 	return true;

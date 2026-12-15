@@ -6,7 +6,7 @@ PKGS := sdl2 SDL2_ttf
 CFLAGS ?= -O2 -g
 CFLAGS += -std=c11 -Wall -Wextra -Wshadow -D_GNU_SOURCE
 CFLAGS += $(shell $(PKG_CONFIG) --cflags $(PKGS))
-LDLIBS += $(shell $(PKG_CONFIG) --libs $(PKGS))
+LDLIBS += $(shell $(PKG_CONFIG) --libs $(PKGS)) -lm
 
 ifeq ($(ASAN),1)
 CFLAGS += -O1 -fsanitize=address,undefined -fno-omit-frame-pointer
