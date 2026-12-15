@@ -303,13 +303,16 @@ static void play(const struct result *r)
 		"--fs",
 		"--wayland-app-id=rocknix-bottom-player",
 		"--force-window=no",
-		/* The panel is 720 lines at most, and H.264 is what every SoC here decodes in hardware. */
+		/* The v4l2m2m hardware decoder stops giving frames after a seek on the RG DDS
+		 * (SM7675), which freezes the picture. 720p H.264 is light work in software. */
+		"--hwdec=no",
+		/* The panel is 720 lines at most. */
 		"--ytdl-format=bestvideo[height<=720][vcodec^=avc1]+bestaudio/best[height<=720]/best",
 		overlay,
 		hook,
 		vol,
 	};
-	int n = 8;
+	int n = 9;
 
 	snprintf(overlay, sizeof(overlay), "--script=%s", script && *script ? script : OVERLAY);
 	snprintf(hook, sizeof(hook), "--script-opts=ytdl_hook-ytdl_path=%s", ytdlp);
