@@ -8,6 +8,7 @@
 #include <SDL_ttf.h>
 
 struct app_ctx {
+	SDL_Window *window;
 	SDL_Renderer *r;
 	TTF_Font *font;
 	TTF_Font *font_big;
@@ -25,5 +26,6 @@ struct app_def {
 };
 
 extern const struct app_def calc_app;
+extern const struct app_def notes_app;
 
 #endif

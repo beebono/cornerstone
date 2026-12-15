@@ -6,7 +6,7 @@
 #define COLUMNS 3
 #define ROWS 3
 
-static const struct app_def *const apps[] = { &calc_app };
+static const struct app_def *const apps[] = { &calc_app, &notes_app };
 
 void drawer_init(struct drawer *d, const struct app_ctx *ctx)
 {

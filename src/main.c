@@ -253,6 +253,12 @@ static bool handle_event(struct app *a, const SDL_Event *ev)
 			a->dirty = true;
 		}
 		break;
+	/* Typing on the on-screen keyboard never touches our window, so it counts here. */
+	case SDL_TEXTINPUT:
+	case SDL_KEYDOWN:
+		if (!note_input(a) && view_event(a, ev))
+			a->dirty = true;
+		break;
 	case SDL_MOUSEMOTION:
 		if (!ev->motion.state)
 			break;
@@ -362,6 +368,8 @@ static bool init(struct app *a, int win_w, int win_h)
 		return false;
 	}
 	SDL_EnableScreenSaver();
+	/* SDL starts with text input on, which would ask the compositor for a keyboard. */
+	SDL_StopTextInput();
 	if (TTF_Init() != 0) {
 		fprintf(stderr, "TTF_Init: %s\n", TTF_GetError());
 		return false;
@@ -401,7 +409,7 @@ static bool init(struct app *a, int win_w, int win_h)
 	metrics_init(&a->metrics);
 	backlight_init(&a->backlight, getenv("DEVICE_SECOND_SCREEN_BACKLIGHT"));
 	panel_init(&a->panel, a->renderer, a->font_small, &a->metrics, &a->backlight);
-	drawer_init(&a->drawer, &(struct app_ctx){ a->renderer, a->font_small, a->font_big });
+	drawer_init(&a->drawer, &(struct app_ctx){ a->window, a->renderer, a->font_small, a->font_big });
 	a->panel_ready = true;
 
 	layout(a);
