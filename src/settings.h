@@ -23,6 +23,7 @@ struct settings {
 	char dim_seconds[SETTINGS_VALUE_MAX];
 	char dim_percent[SETTINGS_VALUE_MAX];
 	char brightness_linked[SETTINGS_VALUE_MAX];
+	char theme[SETTINGS_VALUE_MAX];
 };
 
 void settings_init(struct settings *s);

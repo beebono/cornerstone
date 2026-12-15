@@ -100,8 +100,8 @@ local function label(ass, x, y, an, size, text)
 end
 
 local function bar(ass, r, filled)
-    box(ass, r, '382E2A', 80)
-    box(ass, { x0 = r.x0, y0 = r.y0, x1 = r.x0 + (r.x1 - r.x0) * filled, y1 = r.y1 }, 'F68D4C', 0)
+    box(ass, r, '2E2B2B', 80)
+    box(ass, { x0 = r.x0, y0 = r.y0, x1 = r.x0 + (r.x1 - r.x0) * filled, y1 = r.y1 }, '3C41B5', 0)
 end
 
 local function render()
@@ -125,9 +125,9 @@ local function render()
     end
     local volume = mp.get_property_number('volume', 100)
 
-    box(ass, L.close, '382E2A', 80)
+    box(ass, L.close, '2E2B2B', 80)
     label(ass, (L.close.x0 + L.close.x1) / 2, (L.close.y0 + L.close.y1) / 2, 5, size, 'Close')
-    box(ass, L.pause, '382E2A', 80)
+    box(ass, L.pause, '2E2B2B', 80)
     label(ass, (L.pause.x0 + L.pause.x1) / 2, (L.pause.y0 + L.pause.y1) / 2, 5, size,
         mp.get_property_bool('pause') and 'Play' or 'Pause')
     bar(ass, L.seek, math.max(0, math.min(1, played)))

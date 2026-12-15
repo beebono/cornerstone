@@ -18,7 +18,7 @@ static const char *const dim_after_names[] = { "Off", "15 s", "30 s", "1 min", "
 static const int dim_level_values[] = { 5, 10, 20, 30 };
 static const char *const dim_level_names[] = { "5%", "10%", "20%", "30%" };
 static const char *const fan_names[] = { "auto", "quiet", "moderate", "aggressive" };
-static const char *const opt_captions[OPT_COUNT] = { "CPU", "GPU", "Fan", "Dim after", "Dim to" };
+static const char *const opt_captions[OPT_COUNT] = { "CPU", "GPU", "Fan", "Dim after", "Dim to", "Theme" };
 
 static bool sibling(char *out, size_t n, const char *path, const char *name)
 {
@@ -151,6 +151,9 @@ void panel_init(struct panel *p, SDL_Renderer *r, TTF_Font *font, const struct m
 	add_choices(&p->choices[OPT_DIM_AFTER], dim_after_names, SDL_arraysize(dim_after_names));
 	add_choices(&p->choices[OPT_DIM_LEVEL], dim_level_names, SDL_arraysize(dim_level_names));
 	p->opt_used[OPT_DIM_AFTER] = p->opt_used[OPT_DIM_LEVEL] = dimmer->present;
+	for (const char *const *name = ui_theme_names(); *name; name++)
+		add_choice(&p->choices[OPT_THEME], *name);
+	p->opt_used[OPT_THEME] = true;
 
 	for (int i = 0; i < OPT_COUNT; i++)
 		ui_label_set(&p->opts[i].caption, r, font, ui_muted, "%s", opt_captions[i]);
@@ -249,6 +252,16 @@ bool panel_sync(struct panel *p)
 	if (now >= p->opt_hold[OPT_DIM_AFTER])
 		changed |= sync_dim(p, OPT_DIM_AFTER, p->settings.dim_seconds, DEFAULT_DIM_SECONDS,
 				    &p->dim_seconds, dim_after_values, " s");
+	/* $CORNERSTONE_THEME, when set, wins over the saved choice. */
+	if (now >= p->opt_hold[OPT_THEME] && !getenv("CORNERSTONE_THEME") &&
+	    SDL_strcasecmp(p->settings.theme, ui_theme.name) != 0) {
+		const char *before = ui_theme.name;
+
+		/* An unset or unknown name gives the default, which may be what is shown already. */
+		ui_theme_select(p->settings.theme, 0);
+		changed |= ui_theme.name != before;
+	}
+	changed |= show_option(p, OPT_THEME, ui_theme.name);
 	if (now >= p->opt_hold[OPT_DIM_LEVEL])
 		changed |= sync_dim(p, OPT_DIM_LEVEL, p->settings.dim_percent, DEFAULT_DIM_PERCENT,
 				    &p->dim_percent, dim_level_values, "%");
@@ -350,6 +363,10 @@ static void step_option(struct panel *p, int i, int dir)
 		p->dim_seconds = dim_after_values[idx];
 		snprintf(number, sizeof(number), "%d", p->dim_seconds);
 		helper_run("set", "cornerstone.dim.seconds", number);
+		break;
+	case OPT_THEME:
+		ui_theme_select(c->names[idx], 0);
+		helper_run("set", "cornerstone.theme", c->names[idx]);
 		break;
 	case OPT_DIM_LEVEL:
 		p->dim_percent = dim_level_values[idx];

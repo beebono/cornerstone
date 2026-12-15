@@ -14,7 +14,11 @@ bool ui_label_set(struct ui_label *l, SDL_Renderer *r, TTF_Font *font, SDL_Color
 	vsnprintf(text, sizeof(text), fmt, ap);
 	va_end(ap);
 
-	if (l->tex && strcmp(text, l->text) == 0)
+	/* Text is rendered white and tinted when drawn, so a theme change needs no
+	 * re-render; the label only remembers which of the two text colours it has. */
+	bool muted = memcmp(&color, &ui_muted, sizeof(color)) == 0;
+
+	if (l->tex && l->muted == muted && strcmp(text, l->text) == 0)
 		return false;
 
 	ui_label_free(l);
@@ -22,7 +26,8 @@ bool ui_label_set(struct ui_label *l, SDL_Renderer *r, TTF_Font *font, SDL_Color
 	if (!*text)
 		return true;
 
-	SDL_Surface *s = TTF_RenderUTF8_Blended(font, text, color);
+	l->muted = muted;
+	SDL_Surface *s = TTF_RenderUTF8_Blended(font, text, (SDL_Color){ 0xff, 0xff, 0xff, 0xff });
 	if (!s)
 		return true;
 	l->tex = SDL_CreateTextureFromSurface(r, s);
@@ -61,6 +66,9 @@ void ui_label_draw(const struct ui_label *l, SDL_Renderer *r, int x, int y)
 	if (!l->tex)
 		return;
 	SDL_Rect dst = { x, y, l->w, l->h };
+	SDL_Color c = l->muted ? ui_muted : ui_text;
+
+	SDL_SetTextureColorMod(l->tex, c.r, c.g, c.b);
 	SDL_RenderCopy(r, l->tex, NULL, &dst);
 }
 
@@ -86,17 +94,16 @@ bool ui_hit(const SDL_Rect *rect, int x, int y)
 
 #define RGB(hex) { ((hex) >> 16) & 0xff, ((hex) >> 8) & 0xff, (hex) & 0xff, 0xff }
 
+/* The themes differ only in colour; corners and handles are the same in all. */
+#define ROUNDING 3
+
 static const struct ui_theme themes[] = {
-	{ "slate", RGB(0x14161c), RGB(0x2a2e38), RGB(0x505868), RGB(0x1c1f27), RGB(0xc0504d), RGB(0x6a3432),
-	  RGB(0xe6e8ec), RGB(0x9aa0ac), 0, false },
-	{ "graphite", RGB(0x18181a), RGB(0x2b2b2e), RGB(0x4a4a4f), RGB(0x202022), RGB(0xb5413c), RGB(0x5a2a28),
-	  RGB(0xececec), RGB(0xa0a0a4), 3, true },
-	{ "ember", RGB(0x1c1a1a), RGB(0x322e2e), RGB(0x7a3531), RGB(0x242121), RGB(0xa83e3a), RGB(0x5c2b29),
-	  RGB(0xefeaea), RGB(0xa89e9e), 10, true },
-	{ "oled", RGB(0x000000), RGB(0x1c1c1e), RGB(0x3a3a3d), RGB(0x0c0c0d), RGB(0xc2453f), RGB(0x5e2623),
-	  RGB(0xe8e8e8), RGB(0x8e8e93), 6, true },
-	{ "light", RGB(0xe9e9eb), RGB(0xd2d2d6), RGB(0xb4b4ba), RGB(0xf6f6f7), RGB(0xa93a36), RGB(0xe3b9b6),
-	  RGB(0x1d1d1f), RGB(0x5f5f66), 6, true },
+	{ "Graphite", RGB(0x18181a), RGB(0x2b2b2e), RGB(0x4a4a4f), RGB(0x202022), RGB(0xb5413c), RGB(0x5a2a28),
+	  RGB(0xececec), RGB(0xa0a0a4), ROUNDING, true },
+	{ "OLED", RGB(0x000000), RGB(0x1c1c1e), RGB(0x3a3a3d), RGB(0x0c0c0d), RGB(0xc2453f), RGB(0x5e2623),
+	  RGB(0xe8e8e8), RGB(0x8e8e93), ROUNDING, true },
+	{ "Light", RGB(0xe9e9eb), RGB(0xd2d2d6), RGB(0xb4b4ba), RGB(0xf6f6f7), RGB(0xa93a36), RGB(0xe3b9b6),
+	  RGB(0x1d1d1f), RGB(0x5f5f66), ROUNDING, true },
 };
 
 struct ui_theme ui_theme;
@@ -108,11 +115,12 @@ void ui_theme_select(const char *name, int unit)
 {
 	ui_theme = themes[0];
 	for (size_t i = 0; name && i < SDL_arraysize(themes); i++)
-		if (strcmp(name, themes[i].name) == 0)
+		if (SDL_strcasecmp(name, themes[i].name) == 0)
 			ui_theme = themes[i];
 	ui_text = ui_theme.text;
 	ui_muted = ui_theme.muted;
-	theme_unit = unit;
+	if (unit > 0)
+		theme_unit = unit;
 }
 
 const char *const *ui_theme_names(void)

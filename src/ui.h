@@ -14,6 +14,7 @@ struct ui_label {
 	SDL_Texture *tex;
 	char text[UI_TEXT_MAX];
 	int w, h;
+	bool muted;
 };
 
 struct ui_button {
@@ -79,7 +80,8 @@ extern struct ui_theme ui_theme;
 extern SDL_Color ui_text;
 extern SDL_Color ui_muted;
 
-/* name may be NULL for the default; unit is the small font's pixel size. */
+/* name may be NULL or unknown for the default; unit is the small font's pixel
+ * size, or 0 to keep the one given before. Safe to call again at any time. */
 void ui_theme_select(const char *name, int unit);
 /* Names of the built-in themes, NULL-terminated, for trying them out. */
 const char *const *ui_theme_names(void);

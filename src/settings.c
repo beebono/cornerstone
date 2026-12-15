@@ -42,7 +42,7 @@ static bool refresh_system(struct settings *s)
 
 	if (!changed_since(s->path, &s->mtime) || !(f = fopen(s->path, "re")))
 		return false;
-	s->volume[0] = s->fan[0] = s->dim_seconds[0] = s->dim_percent[0] = s->brightness_linked[0] = '\0';
+	s->volume[0] = s->fan[0] = s->dim_seconds[0] = s->dim_percent[0] = s->brightness_linked[0] = s->theme[0] = '\0';
 	while (fgets(line, sizeof(line), f)) {
 		line[strcspn(line, "\r\n")] = '\0';
 		take(s->volume, line, "audio.volume");
@@ -50,6 +50,7 @@ static bool refresh_system(struct settings *s)
 		take(s->dim_seconds, line, "cornerstone.dim.seconds");
 		take(s->dim_percent, line, "cornerstone.dim.percent");
 		take(s->brightness_linked, line, "cornerstone.brightness.linked");
+		take(s->theme, line, "cornerstone.theme");
 	}
 	fclose(f);
 	return true;
