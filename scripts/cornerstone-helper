@@ -20,8 +20,29 @@ case "$1" in
     systemctl restart fancontrol
     ;;
   set) set_setting "$2" "$3" ;;
+  ytdlp-update)
+    # YouTube changes too often for a packaged yt-dlp; fetch the current release.
+    dir=/storage/.config/cornerstone/bin
+    asset=yt-dlp
+    if ! command -v python3 >/dev/null; then
+      case "$(uname -m)" in
+        aarch64) asset=yt-dlp_linux_aarch64 ;;
+        *) asset=yt-dlp_linux ;;
+      esac
+    fi
+    mkdir -p "${dir}"
+    if curl -fsSL --connect-timeout 15 -o "${dir}/yt-dlp.new" \
+      "https://github.com/yt-dlp/yt-dlp/releases/latest/download/${asset}"; then
+      chmod +x "${dir}/yt-dlp.new"
+      mv -f "${dir}/yt-dlp.new" "${dir}/yt-dlp"
+      echo ok
+    else
+      rm -f "${dir}/yt-dlp.new"
+      echo failed
+    fi
+    ;;
   *)
-    echo "usage: $0 cpu-gov|gpu-gov <governor> | brightness <screen> <percent> | volume <percent> | fan <profile> | set <key> <value>" >&2
+    echo "usage: $0 cpu-gov|gpu-gov <governor> | brightness <screen> <percent> | volume <percent> | fan <profile> | set <key> <value> | ytdlp-update" >&2
     exit 1
     ;;
 esac

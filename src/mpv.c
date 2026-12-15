@@ -39,6 +39,7 @@ void mpv_init(struct mpv *m, const char *name)
 	m->lock = SDL_CreateMutex();
 	m->event = SDL_RegisterEvents(1);
 	m->fd = -1;
+	m->st.idle = true;
 	forget_shuffle(m);
 	srand((unsigned)time(NULL));
 	sysfs_resolve(path, sizeof(path), "/run/cornerstone");
@@ -307,6 +308,25 @@ static bool take_line(struct mpv *m, const char *line)
 	bool redraw = true;
 	double num;
 
+	if (strstr(line, "\"client-message\"")) {
+		if (m->touch_event && strstr(line, "\"cornerstone-touch\"")) {
+			SDL_Event ev = { 0 };
+
+			ev.type = m->touch_event;
+			SDL_PushEvent(&ev);
+		}
+		return false;
+	}
+	if (strstr(line, "\"end-file\"")) {
+		const char *reason = value_of(line, "\"reason\"");
+
+		if (!reason || strncmp(reason, "\"error\"", 7) != 0)
+			return false;
+		SDL_LockMutex(m->lock);
+		m->st.errors++;
+		SDL_UnlockMutex(m->lock);
+		return true;
+	}
 	if (strstr(line, "\"file-loaded\"")) {
 		SDL_LockMutex(m->lock);
 		if (m->shuffle)
@@ -382,19 +402,28 @@ static int try_connect(const char *path)
 	return fd;
 }
 
-static void spawn_mpv(const struct mpv *m, int volume)
+struct start {
+	struct mpv *m;
+	char extra[MPV_ARGS_MAX][MPV_ARG_LEN];
+	int count;
+};
+
+static void spawn_mpv(struct start *s)
 {
-	char ipc[160], vol[24];
-	char *argv[] = { "mpv",	 "--no-config", "--no-video", "--no-terminal", "--idle=yes", "--input-gamepad=no",
-			 "--input-default-bindings=no", "--audio-display=no", vol, ipc, NULL };
+	char ipc[160];
+	char *argv[MPV_ARGS_MAX + 8] = { "mpv", "--no-terminal", "--idle=yes", "--input-gamepad=no",
+					 "--input-default-bindings=no", ipc };
 	posix_spawnattr_t attr;
 	sigset_t defaults;
+	int n = 6;
 	pid_t pid;
 	int err;
 
-	snprintf(ipc, sizeof(ipc), "--input-ipc-server=%s", m->sock);
-	snprintf(vol, sizeof(vol), "--volume=%d", volume);
-	unlink(m->sock);
+	for (int i = 0; i < s->count; i++)
+		argv[n++] = s->extra[i];
+	argv[n] = NULL;
+	snprintf(ipc, sizeof(ipc), "--input-ipc-server=%s", s->m->sock);
+	unlink(s->m->sock);
 	posix_spawnattr_init(&attr);
 	sigemptyset(&defaults);
 	sigaddset(&defaults, SIGCHLD);
@@ -406,11 +435,6 @@ static void spawn_mpv(const struct mpv *m, int volume)
 		fprintf(stderr, "mpv: %s\n", strerror(err));
 }
 
-struct start {
-	struct mpv *m;
-	int volume;
-};
-
 static int reader(void *data)
 {
 	struct start *s = data;
@@ -421,7 +445,7 @@ static int reader(void *data)
 	int fd = try_connect(m->sock);
 
 	if (fd < 0) {
-		spawn_mpv(m, s->volume);
+		spawn_mpv(s);
 		/* The socket appears a moment after mpv starts. */
 		for (int i = 0; i < 100 && fd < 0; i++) {
 			SDL_Delay(50);
@@ -433,7 +457,7 @@ static int reader(void *data)
 	SDL_LockMutex(m->lock);
 	m->fd = fd;
 	m->starting = false;
-	m->st = (struct mpv_state){ .running = fd >= 0, .idle = true };
+	m->st = (struct mpv_state){ .running = fd >= 0, .idle = true, .errors = m->st.errors };
 	forget_shuffle(m);
 	for (int i = P_TITLE; i <= P_PATH && fd >= 0; i++) {
 		snprintf(buf, sizeof(buf), "[\"observe_property\",%d,\"%s\"]", i, observed[i]);
@@ -471,13 +495,13 @@ static int reader(void *data)
 	SDL_LockMutex(m->lock);
 	close(fd);
 	m->fd = -1;
-	m->st = (struct mpv_state){ .idle = true };
+	m->st = (struct mpv_state){ .idle = true, .errors = m->st.errors };
 	SDL_UnlockMutex(m->lock);
 	notify(m);
 	return 0;
 }
 
-void mpv_start(struct mpv *m, int volume)
+void mpv_start(struct mpv *m, const char *const extra[])
 {
 	struct start *s;
 	bool busy;
@@ -489,11 +513,13 @@ void mpv_start(struct mpv *m, int volume)
 	SDL_UnlockMutex(m->lock);
 	if (busy)
 		return;
-	s = malloc(sizeof(*s));
+	s = calloc(1, sizeof(*s));
 	if (s) {
 		SDL_Thread *t;
 
-		*s = (struct start){ m, volume };
+		s->m = m;
+		for (; extra && extra[s->count] && s->count < MPV_ARGS_MAX; s->count++)
+			snprintf(s->extra[s->count], MPV_ARG_LEN, "%s", extra[s->count]);
 		t = SDL_CreateThread(reader, "mpv", s);
 		if (t) {
 			SDL_DetachThread(t);

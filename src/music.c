@@ -157,6 +157,15 @@ static void show_state(void)
 	ui_label_set(&view.vol.caption, r, view.ctx.font, ui_muted, "Volume %d%%", view.vol.value);
 }
 
+static void start_player(void)
+{
+	char vol[24];
+	const char *const args[] = { "--no-config", "--no-video", "--audio-display=no", vol, NULL };
+
+	snprintf(vol, sizeof(vol), "--volume=%d", volume);
+	mpv_start(&player, args);
+}
+
 /* mpv does the repeating itself; a fresh mpv has to be told again. */
 static void send_modes(void)
 {
@@ -178,7 +187,7 @@ static void play_from(int at)
 	char path[MPV_PATH_MAX], quoted[MPV_PATH_MAX * 2];
 	int index = 0, queued = 0;
 
-	mpv_start(&player, volume);
+	start_player();
 	if (!mpv_wait(&player, 3000)) {
 		view.failed = true;
 		return;
@@ -272,7 +281,7 @@ static void music_open(const struct app_ctx *ctx, const SDL_Rect *area)
 	if (view.entries)
 		load_folder();
 	mpv_watch(&player, true);
-	mpv_start(&player, volume);
+	start_player();
 	show_state();
 }
 

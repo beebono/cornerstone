@@ -12,6 +12,7 @@
 #include <SDL_image.h>
 
 #include "apps.h"
+#include "helper.h"
 #include "media.h"
 #include "sysfs.h"
 #include "ui.h"
@@ -79,36 +80,6 @@ static void clear_page_dir(void)
 	closedir(d);
 }
 
-/* Runs argv with its stdout on a pipe and returns the read end, or -1. */
-static int spawn_piped(char *const argv[], pid_t *pid)
-{
-	posix_spawn_file_actions_t actions;
-	posix_spawnattr_t attr;
-	sigset_t defaults;
-	int fds[2];
-	int err;
-
-	if (pipe2(fds, O_CLOEXEC) != 0)
-		return -1;
-	posix_spawn_file_actions_init(&actions);
-	posix_spawn_file_actions_adddup2(&actions, fds[1], STDOUT_FILENO);
-	posix_spawnattr_init(&attr);
-	sigemptyset(&defaults);
-	sigaddset(&defaults, SIGCHLD);
-	posix_spawnattr_setsigdefault(&attr, &defaults);
-	posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSIGDEF);
-	err = posix_spawnp(pid, argv[0], &actions, &attr, argv, environ);
-	posix_spawnattr_destroy(&attr);
-	posix_spawn_file_actions_destroy(&actions);
-	close(fds[1]);
-	if (err) {
-		fprintf(stderr, "reader: %s: %s\n", argv[0], strerror(err));
-		close(fds[0]);
-		return -1;
-	}
-	return fds[0];
-}
-
 static int pdf_pages(const char *path)
 {
 	char *argv[] = { "pdfinfo", (char *)path, NULL };
@@ -117,7 +88,7 @@ static int pdf_pages(const char *path)
 	ssize_t got;
 	pid_t pid;
 	char *line;
-	int fd = spawn_piped(argv, &pid);
+	int fd = helper_spawn_piped(argv, &pid);
 
 	if (fd < 0)
 		return 0;
@@ -256,7 +227,7 @@ static void render_page(void)
 	char *argv[] = { "pdftoppm", "-png", "-singlefile", "-f", first, "-l", first, "-scale-to-x", width,
 			 "-scale-to-y", "-1", view.entries[view.open].path, out, NULL };
 
-	fd = spawn_piped(argv, &view.child);
+	fd = helper_spawn_piped(argv, &view.child);
 	w = fd >= 0 ? malloc(sizeof(*w)) : NULL;
 	if (!w) {
 		if (fd >= 0)

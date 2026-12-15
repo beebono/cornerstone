@@ -6,10 +6,23 @@
 #define COLUMNS 3
 #define ROWS 3
 
-static const struct app_def *const apps[] = { &calc_app, &notes_app, &sketch_app, &reader_app, &music_app };
+static const struct app_def *const apps[] = { &calc_app, &notes_app, &sketch_app, &reader_app, &music_app,
+					      &youtube_app };
+
+Uint32 app_activity_event;
+
+bool drawer_awake(void)
+{
+	for (size_t i = 0; i < SDL_arraysize(apps); i++)
+		if (apps[i]->awake && apps[i]->awake())
+			return true;
+	return false;
+}
 
 void drawer_init(struct drawer *d, const struct app_ctx *ctx)
 {
+	if (!app_activity_event)
+		app_activity_event = SDL_RegisterEvents(1);
 	memset(d, 0, sizeof(*d));
 	d->ctx = *ctx;
 	d->count = (int)SDL_arraysize(apps);

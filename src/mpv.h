@@ -9,6 +9,8 @@
 
 #define MPV_TITLE_MAX 128
 #define MPV_PATH_MAX 768
+#define MPV_ARGS_MAX 12
+#define MPV_ARG_LEN 320
 
 /* What mpv last reported. Copied out under a lock with mpv_state(). */
 struct mpv_state {
@@ -20,6 +22,8 @@ struct mpv_state {
 	double pos, duration;
 	int volume;
 	int playlist_pos, playlist_count;
+	/* Goes up each time a file fails to load or play. */
+	int errors;
 	char title[MPV_TITLE_MAX];
 	char path[MPV_PATH_MAX];
 };
@@ -30,6 +34,9 @@ struct mpv_state {
 struct mpv {
 	char sock[108];
 	Uint32 event;
+	/* Optional: pushed when a script in mpv reports a touch on its window
+	 * (script-message cornerstone-touch). */
+	Uint32 touch_event;
 	SDL_mutex *lock;
 	int fd;
 	bool starting;
@@ -47,9 +54,10 @@ struct mpv {
 
 /* name is the socket's file name under /run/cornerstone. Safe to call again. */
 void mpv_init(struct mpv *m, const char *name);
-/* Attaches to an mpv already on the socket, or starts one. Returns at once;
- * the event arrives when it is connected or has failed. */
-void mpv_start(struct mpv *m, int volume);
+/* Attaches to an mpv already on the socket, or starts one with these extra
+ * arguments (NULL-terminated, at most MPV_ARGS_MAX). Returns at once; the event
+ * arrives when it is connected or has failed. */
+void mpv_start(struct mpv *m, const char *const extra[]);
 /* Waits up to timeout_ms for a start in progress. Returns true when connected. */
 bool mpv_wait(struct mpv *m, int timeout_ms);
 void mpv_state(struct mpv *m, struct mpv_state *out);

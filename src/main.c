@@ -264,6 +264,10 @@ static bool handle_event(struct app *a, const SDL_Event *ev)
 			a->dirty = true;
 		break;
 	default:
+		if (ev->type == app_activity_event) {
+			note_input(a);
+			break;
+		}
 		/* Apps register their own event types for work finished in the background. */
 		if (ev->type >= SDL_USEREVENT && view_event(a, ev))
 			a->dirty = true;
@@ -311,6 +315,8 @@ static void run(struct app *a)
 		}
 
 		now = SDL_GetTicks64();
+		if (drawer_awake())
+			a->last_input = now;
 		if (idle_ms(a) && a->panel.active_slider < 0 && now - a->last_input >= idle_ms(a) &&
 		    !a->backlight.dimmed) {
 			backlight_dim(&a->backlight, a->panel.dim_percent);

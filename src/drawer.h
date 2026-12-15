@@ -27,5 +27,7 @@ void drawer_back(struct drawer *d);
 bool drawer_event(struct drawer *d, const SDL_Event *ev);
 void drawer_draw(const struct drawer *d);
 void drawer_free(struct drawer *d);
+/* True while some app wants the screen kept lit. */
+bool drawer_awake(void);
 
 #endif

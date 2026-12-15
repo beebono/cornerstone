@@ -27,12 +27,20 @@ struct app_def {
 	bool (*back)(void);
 	/* Optional: called once when Cornerstone exits, open or not. */
 	void (*shutdown)(void);
+	/* Optional: true while the screen should not dim, e.g. a video is playing.
+	 * Asked whether the app is open or not. */
+	bool (*awake)(void);
 };
+
+/* Pushing an event of this type counts as a touch: it wakes a dimmed screen and
+ * restarts the idle timer. For touches that land on a helper's window instead. */
+extern Uint32 app_activity_event;
 
 extern const struct app_def calc_app;
 extern const struct app_def notes_app;
 extern const struct app_def sketch_app;
 extern const struct app_def reader_app;
 extern const struct app_def music_app;
+extern const struct app_def youtube_app;
 
 #endif
