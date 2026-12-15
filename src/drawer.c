@@ -19,20 +19,21 @@ void drawer_init(struct drawer *d, const struct app_ctx *ctx)
 		ui_label_set(&d->tiles[i].label, ctx->r, ctx->font, ui_text, "%s", apps[i]->name);
 }
 
-void drawer_layout(struct drawer *d, const SDL_Rect *area)
+void drawer_layout(struct drawer *d, const SDL_Rect *area, const SDL_Rect *app_area)
 {
 	int gap = area->h / 16;
 	int w = (area->w - gap * (COLUMNS - 1)) / COLUMNS;
 	int h = (area->h - gap * (ROWS - 1)) / ROWS;
 
 	d->area = *area;
+	d->app_area = *app_area;
 	for (int i = 0; i < d->count; i++)
 		d->tiles[i].rect = (SDL_Rect){ area->x + (i % COLUMNS) * (w + gap),
 					       area->y + (i / COLUMNS) * (h + gap), w, h };
 	/* An open app gets the new size by reopening; its state lives outside open/close. */
 	if (d->active) {
 		d->active->close();
-		d->active->open(&d->ctx, area);
+		d->active->open(&d->ctx, app_area);
 	}
 }
 
@@ -62,7 +63,7 @@ bool drawer_event(struct drawer *d, const SDL_Event *ev)
 	for (int i = 0; i < d->count; i++) {
 		if (ui_hit(&d->tiles[i].rect, ev->button.x, ev->button.y)) {
 			d->active = apps[i];
-			d->active->open(&d->ctx, &d->area);
+			d->active->open(&d->ctx, &d->app_area);
 			return true;
 		}
 	}

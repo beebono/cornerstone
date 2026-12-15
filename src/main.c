@@ -83,10 +83,11 @@ static void layout(struct app *a)
 	int bh = a->h / 10;
 	int top = top_height(a) + 2 * m;
 	SDL_Rect body = { m, top, a->w - 2 * m, a->h - top - bh - 2 * m };
+	SDL_Rect app_body = { m, m, a->w - 2 * m, a->h - bh - 3 * m };
 
 	a->nav.rect = (SDL_Rect){ (a->w - bw) / 2, a->h - bh - m, bw, bh };
 	panel_layout(&a->panel, &body);
-	drawer_layout(&a->drawer, &body);
+	drawer_layout(&a->drawer, &body, &app_body);
 }
 
 static int append(char *buf, size_t n, int len, const char *fmt, int value)
@@ -152,12 +153,14 @@ static void draw(struct app *a)
 	SDL_SetRenderDrawColor(r, 0x14, 0x16, 0x1c, 0xff);
 	SDL_RenderClear(r);
 
-	ui_label_draw(&a->clock, r, m, m + (top_height(a) - a->clock.h) / 2);
+	/* An open app takes the clock bar's space; a dimmed panel always shows the clock. */
+	if (a->backlight.dimmed || !a->drawer.active)
+		ui_label_draw(&a->clock, r, m, m + (top_height(a) - a->clock.h) / 2);
 	if (a->backlight.dimmed) {
 		/* Dimmed: only the clock and battery stay on screen. */
 		ui_label_draw(&a->battery, r, a->w - m - a->battery.w, y);
 	} else {
-		for (int i = 0; i < STAT_COUNT; i++) {
+		for (int i = 0; i < STAT_COUNT && !a->drawer.active; i++) {
 			ui_label_draw(&a->stats[i], r, a->w - m - a->stats[i].w, y);
 			y += top_height(a) / STAT_COUNT;
 		}

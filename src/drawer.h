@@ -11,6 +11,8 @@
 struct drawer {
 	struct app_ctx ctx;
 	SDL_Rect area;
+	/* An open app also gets the space of the clock bar, which is hidden then. */
+	SDL_Rect app_area;
 	struct ui_button tiles[DRAWER_MAX_APPS];
 	int count;
 	const struct app_def *active;
@@ -18,7 +20,7 @@ struct drawer {
 };
 
 void drawer_init(struct drawer *d, const struct app_ctx *ctx);
-void drawer_layout(struct drawer *d, const SDL_Rect *area);
+void drawer_layout(struct drawer *d, const SDL_Rect *area, const SDL_Rect *app_area);
 void drawer_show(struct drawer *d);
 /* Leaves the open app for the grid, or the grid for the home screen. */
 void drawer_back(struct drawer *d);
