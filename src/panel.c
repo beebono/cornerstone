@@ -79,6 +79,9 @@ static bool show_option(struct panel *p, int i, const char *name)
 
 	snprintf(copy, sizeof(copy), "%s", name);
 	memcpy(p->current[i], copy, sizeof(copy));
+	/* Shown short to fit the box and to read like the CPU governor; the real name is still what gets set. */
+	if (i == OPT_GPU && strcmp(copy, "simple_ondemand") == 0)
+		return ui_label_set(&p->opts[i].value, p->r, p->font, ui_text, "ondemand");
 	return ui_label_set(&p->opts[i].value, p->r, p->font, ui_text, "%s", copy);
 }
 
