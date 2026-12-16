@@ -9,7 +9,7 @@
 #define ROWS 3
 
 static const struct app_def *const apps[] = { &calc_app, &notes_app, &sketch_app, &reader_app, &music_app,
-					      &youtube_app };
+					      &youtube_app, &typer_app };
 
 #define BUILTINS ((int)SDL_arraysize(apps))
 

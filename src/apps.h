@@ -55,5 +55,6 @@ extern const struct app_def sketch_app;
 extern const struct app_def reader_app;
 extern const struct app_def music_app;
 extern const struct app_def youtube_app;
+extern const struct app_def typer_app;
 
 #endif
