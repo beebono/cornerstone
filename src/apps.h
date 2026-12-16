@@ -36,6 +36,16 @@ struct app_def {
  * restarts the idle timer. For touches that land on a helper's window instead. */
 extern Uint32 app_activity_event;
 
+/* Where the Apps/Back button sits in a window of w x h pixels. While a user app
+ * has the panel, the button is a window of its own on top of it, like a notch;
+ * the ROCKNIX KWin rule "rocknix-cornerstone-back" puts it there with the same sums. */
+static inline SDL_Rect app_nav_rect(int w, int h)
+{
+	int bw = w / 4, bh = h / 10;
+
+	return (SDL_Rect){ (w - bw) / 2, h - bh - h / 30, bw, bh };
+}
+
 extern const struct app_def calc_app;
 extern const struct app_def notes_app;
 extern const struct app_def sketch_app;

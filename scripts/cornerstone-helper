@@ -41,8 +41,28 @@ case "$1" in
       echo failed
     fi
     ;;
+  app-run)
+    # A user app from the drawer: $2 its directory, $3 its command, $4 x $5 the
+    # bottom panel, $6 x $7 what the Back button hides at the middle of its
+    # bottom edge, $8 the name of the scope it runs in. The window class is
+    # what the KWin rule matches.
+    cd "$2" || exit 1
+    export BOTTOM_WIDTH="$4" BOTTOM_HEIGHT="$5" BOTTOM_NOTCH_WIDTH="$6" BOTTOM_NOTCH_HEIGHT="$7"
+    export SDL_VIDEO_WAYLAND_WMCLASS=rocknix-bottom-app SDL_VIDEO_X11_WMCLASS=rocknix-bottom-app
+    export SDL_APP_ID=rocknix-bottom-app
+    # The controller stays with the game.
+    unset SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS
+    # Only root, as on the device, can make a scope without being asked for a password.
+    if [ "$(id -u)" = 0 ] && [ -d /run/systemd/system ]; then
+      exec systemd-run --quiet --collect --scope --unit="$8" --slice=bottom-apps.slice /bin/sh -c "$3"
+    fi
+    exec /bin/sh -c "$3"
+    ;;
+  app-stop)
+    [ "$(id -u)" = 0 ] && [ -d /run/systemd/system ] && systemctl stop "$2.scope" 2>/dev/null
+    ;;
   *)
-    echo "usage: $0 cpu-gov|gpu-gov <governor> | brightness <screen> <percent> | volume <percent> | fan <profile> | set <key> <value> | ytdlp-update" >&2
+    echo "usage: $0 cpu-gov|gpu-gov <governor> | brightness <screen> <percent> | volume <percent> | fan <profile> | set <key> <value> | ytdlp-update | app-run <dir> <command> <width> <height> <notch width> <notch height> <scope> | app-stop <scope>" >&2
     exit 1
     ;;
 esac

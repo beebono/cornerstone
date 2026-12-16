@@ -14,7 +14,12 @@ struct drawer {
 	/* An open app also gets the space of the clock bar, which is hidden then. */
 	SDL_Rect app_area;
 	struct ui_button tiles[DRAWER_MAX_APPS];
+	/* Tiles with an app on the current page, and apps on all pages together. */
 	int count;
+	int total;
+	int page;
+	/* The last tile is "More..." instead of an app. */
+	bool more;
 	const struct app_def *active;
 	bool open;
 };

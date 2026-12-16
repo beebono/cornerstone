@@ -16,6 +16,7 @@
 #include "panel.h"
 #include "sysfs.h"
 #include "ui.h"
+#include "userapps.h"
 
 #define APP_ID "cornerstone"
 #define POLL_MS 1000
@@ -40,6 +41,12 @@ struct app {
 	/* Opens the app drawer from the home screen, and steps back out of it. */
 	struct ui_button nav;
 	struct drawer drawer;
+	/* The Back button as a window of its own, kept above a user app that has the
+	 * whole panel. Same class as the main window; KWin tells them apart by title. */
+	SDL_Window *notch;
+	SDL_Renderer *notch_renderer;
+	struct ui_label notch_label;
+	bool notch_pressed;
 
 	Uint64 last_input;
 	Uint64 next_poll;
@@ -79,13 +86,12 @@ static int top_height(const struct app *a)
 static void layout(struct app *a)
 {
 	int m = margin(a);
-	int bw = a->w / 4;
-	int bh = a->h / 10;
 	int top = top_height(a) + 2 * m;
-	SDL_Rect body = { m, top, a->w - 2 * m, a->h - top - bh - 2 * m };
-	SDL_Rect app_body = { m, m, a->w - 2 * m, a->h - bh - 3 * m };
+	SDL_Rect body, app_body;
 
-	a->nav.rect = (SDL_Rect){ (a->w - bw) / 2, a->h - bh - m, bw, bh };
+	a->nav.rect = app_nav_rect(a->w, a->h);
+	body = (SDL_Rect){ m, top, a->w - 2 * m, a->nav.rect.y - m - top };
+	app_body = (SDL_Rect){ m, m, a->w - 2 * m, a->nav.rect.y - 2 * m };
 	panel_layout(&a->panel, &body);
 	drawer_layout(&a->drawer, &body, &app_body);
 }
@@ -203,8 +209,102 @@ static void navigate(struct app *a)
 	ui_label_set(&a->nav.label, a->renderer, a->font_small, ui_text, a->drawer.open ? "Back" : "Apps");
 }
 
+static void notch_draw(struct app *a)
+{
+	SDL_Renderer *r = a->notch_renderer;
+	SDL_Color c = a->notch_pressed ? ui_theme.raised : ui_theme.surface;
+	SDL_Rect all = { 0 };
+
+	SDL_GetRendererOutputSize(r, &all.w, &all.h);
+	SDL_SetRenderDrawColor(r, c.r, c.g, c.b, 0xff);
+	SDL_RenderClear(r);
+	ui_label_draw_centered(&a->notch_label, r, &all);
+	SDL_RenderPresent(r);
+}
+
+static void notch_close(struct app *a)
+{
+	ui_label_free(&a->notch_label);
+	if (a->notch_renderer)
+		SDL_DestroyRenderer(a->notch_renderer);
+	if (a->notch)
+		SDL_DestroyWindow(a->notch);
+	a->notch_renderer = NULL;
+	a->notch = NULL;
+	a->notch_pressed = false;
+}
+
+/* Shows the notch while a user app is open and takes it away afterwards. */
+static void notch_sync(struct app *a)
+{
+	bool want = a->drawer.active == &user_app;
+
+	if (!want && a->notch)
+		notch_close(a);
+	if (!want || a->notch)
+		return;
+	a->notch = SDL_CreateWindow("Cornerstone Back", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED,
+				    a->nav.rect.w, a->nav.rect.h, SDL_WINDOW_BORDERLESS | SDL_WINDOW_ALWAYS_ON_TOP);
+	/* A small picture that changes on a touch; not worth a second GL context. */
+	if (a->notch)
+		a->notch_renderer = SDL_CreateRenderer(a->notch, -1, SDL_RENDERER_SOFTWARE);
+	if (!a->notch_renderer) {
+		fprintf(stderr, "back button window: %s\n", SDL_GetError());
+		notch_close(a);
+		return;
+	}
+	ui_label_set(&a->notch_label, a->notch_renderer, a->font_small, ui_text, "Back");
+	notch_draw(a);
+}
+
+static void notch_event(struct app *a, const SDL_Event *ev)
+{
+	switch (ev->type) {
+	case SDL_WINDOWEVENT:
+		if (ev->window.event == SDL_WINDOWEVENT_EXPOSED || ev->window.event == SDL_WINDOWEVENT_SIZE_CHANGED)
+			notch_draw(a);
+		break;
+	case SDL_MOUSEBUTTONDOWN:
+		a->last_input = SDL_GetTicks64();
+		a->notch_pressed = true;
+		notch_draw(a);
+		break;
+	case SDL_MOUSEBUTTONUP:
+		if (!a->notch_pressed)
+			break;
+		/* Closes the app; notch_sync() then takes this window away. */
+		navigate(a);
+		a->dirty = true;
+		break;
+	}
+}
+
+/* 0 for events that don't belong to a window. */
+static Uint32 event_window(const SDL_Event *ev)
+{
+	switch (ev->type) {
+	case SDL_WINDOWEVENT:
+		return ev->window.windowID;
+	case SDL_MOUSEBUTTONDOWN:
+	case SDL_MOUSEBUTTONUP:
+		return ev->button.windowID;
+	case SDL_MOUSEMOTION:
+		return ev->motion.windowID;
+	default:
+		return 0;
+	}
+}
+
 static bool handle_event(struct app *a, const SDL_Event *ev)
 {
+	Uint32 window = event_window(ev);
+
+	if (window && window != SDL_GetWindowID(a->window)) {
+		/* The notch, or what was still on its way to it when it closed. */
+		if (a->notch && window == SDL_GetWindowID(a->notch))
+			notch_event(a, ev);
+		return true;
+	}
 	switch (ev->type) {
 	case SDL_QUIT:
 		return false;
@@ -314,6 +414,7 @@ static void run(struct app *a)
 			} while (SDL_PollEvent(&ev));
 		}
 
+		notch_sync(a);
 		now = SDL_GetTicks64();
 		if (drawer_awake())
 			a->last_input = now;
@@ -339,6 +440,7 @@ static void run(struct app *a)
 static void cleanup(struct app *a)
 {
 	backlight_restore(&a->backlight);
+	notch_close(a);
 	if (a->panel_ready) {
 		drawer_free(&a->drawer);
 		panel_free(&a->panel);
