@@ -10,6 +10,7 @@
 #include <SDL_ttf.h>
 
 #include "backlight.h"
+#include "cover.h"
 #include "drawer.h"
 #include "helper.h"
 #include "metrics.h"
@@ -51,6 +52,9 @@ struct app {
 	Uint64 last_input;
 	Uint64 next_poll;
 	bool hidden;
+	/* Another program's window lies on the panel, e.g. a dual-screen game's. */
+	bool covered;
+	Uint32 cover_event;
 	bool dirty;
 	const char *screenshot;
 };
@@ -209,6 +213,27 @@ static void navigate(struct app *a)
 	ui_label_set(&a->nav.label, a->renderer, a->font_small, ui_text, a->drawer.open ? "Back" : "Apps");
 }
 
+/* A game that takes the bottom screen gets it lit and to itself. Cornerstone stops
+ * what plays, goes back to the home screen and waits, without dimming, until the
+ * panel is free again; the idle timer then starts over. */
+static void set_covered(struct app *a, bool covered)
+{
+	if (covered == a->covered)
+		return;
+	a->covered = covered;
+	if (covered) {
+		backlight_restore(&a->backlight);
+		drawer_reset(&a->drawer);
+		ui_label_set(&a->nav.label, a->renderer, a->font_small, ui_text, "Apps");
+		/* The touches that would end them now go to the game. */
+		a->nav.pressed = false;
+		a->panel.active_slider = -1;
+	}
+	a->last_input = SDL_GetTicks64();
+	a->next_poll = 0;
+	a->dirty = true;
+}
+
 static void notch_draw(struct app *a)
 {
 	SDL_Renderer *r = a->notch_renderer;
@@ -364,6 +389,10 @@ static bool handle_event(struct app *a, const SDL_Event *ev)
 			a->dirty = true;
 		break;
 	default:
+		if (ev->type == a->cover_event) {
+			set_covered(a, ev->user.code);
+			break;
+		}
 		if (ev->type == app_activity_event) {
 			note_input(a);
 			break;
@@ -385,9 +414,10 @@ static int wait_ms(const struct app *a, Uint64 now)
 {
 	Uint64 wake = a->next_poll;
 
-	if (a->hidden)
+	/* Covered: nothing to show or dim until the panel is free again. */
+	if (a->hidden || (a->covered && !a->dirty))
 		return -1;
-	if (!a->backlight.dimmed && a->backlight.present && idle_ms(a) && a->last_input + idle_ms(a) < wake)
+	if (!a->covered && !a->backlight.dimmed && a->backlight.present && idle_ms(a) && a->last_input + idle_ms(a) < wake)
 		wake = a->last_input + idle_ms(a);
 	return wake > now ? (int)(wake - now) : 0;
 }
@@ -418,7 +448,7 @@ static void run(struct app *a)
 		now = SDL_GetTicks64();
 		if (drawer_awake())
 			a->last_input = now;
-		if (idle_ms(a) && a->panel.active_slider < 0 && now - a->last_input >= idle_ms(a) &&
+		if (!a->covered && idle_ms(a) && a->panel.active_slider < 0 && now - a->last_input >= idle_ms(a) &&
 		    !a->backlight.dimmed) {
 			backlight_dim(&a->backlight, a->panel.dim_percent);
 			if (a->backlight.dimmed) {
@@ -428,7 +458,7 @@ static void run(struct app *a)
 		}
 		if (a->hidden)
 			continue;
-		if (now >= a->next_poll) {
+		if (!a->covered && now >= a->next_poll) {
 			refresh(a);
 			a->next_poll = now + poll_interval(a);
 		}
@@ -439,6 +469,7 @@ static void run(struct app *a)
 
 static void cleanup(struct app *a)
 {
+	cover_stop();
 	backlight_restore(&a->backlight);
 	notch_close(a);
 	if (a->panel_ready) {
@@ -523,6 +554,9 @@ static bool init(struct app *a, int win_w, int win_h)
 	panel_init(&a->panel, a->renderer, a->font_small, &a->metrics, &a->backlight);
 	drawer_init(&a->drawer, &(struct app_ctx){ a->renderer, a->font_small, a->font_big });
 	a->panel_ready = true;
+	a->cover_event = SDL_RegisterEvents(1);
+	if (a->cover_event != (Uint32)-1 && !cover_start(a->cover_event))
+		a->cover_event = 0;
 
 	layout(a);
 	ui_label_set(&a->nav.label, a->renderer, a->font_small, ui_text, "Apps");

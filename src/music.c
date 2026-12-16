@@ -495,7 +495,7 @@ static void music_close(void)
 	ui_label_free(&view.vol.caption);
 }
 
-static void music_shutdown(void)
+static void music_stop(void)
 {
 	mpv_quit(&player);
 }
@@ -507,5 +507,6 @@ const struct app_def music_app = {
 	.draw = music_draw,
 	.close = music_close,
 	.back = music_back,
-	.shutdown = music_shutdown,
+	.shutdown = music_stop,
+	.stop = music_stop,
 };

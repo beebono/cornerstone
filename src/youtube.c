@@ -536,9 +536,14 @@ static void youtube_close(void)
 	ui_label_free(&view.now);
 }
 
-static void youtube_shutdown(void)
+static void youtube_stop(void)
 {
 	mpv_quit(&player);
+}
+
+static void youtube_shutdown(void)
+{
+	youtube_stop();
 	if (job_lock) {
 		SDL_LockMutex(job_lock);
 		free(job_output);
@@ -568,5 +573,6 @@ const struct app_def youtube_app = {
 	.close = youtube_close,
 	.back = youtube_back,
 	.shutdown = youtube_shutdown,
+	.stop = youtube_stop,
 	.awake = youtube_awake,
 };

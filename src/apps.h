@@ -27,6 +27,9 @@ struct app_def {
 	bool (*back)(void);
 	/* Optional: called once when Cornerstone exits, open or not. */
 	void (*shutdown)(void);
+	/* Optional: stop anything still playing, open or not. A game has taken the
+	 * bottom screen, so nothing can be seen or touched there to stop it. */
+	void (*stop)(void);
 	/* Optional: true while the screen should not dim, e.g. a video is playing.
 	 * Asked whether the app is open or not. */
 	bool (*awake)(void);

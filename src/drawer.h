@@ -29,6 +29,8 @@ void drawer_layout(struct drawer *d, const SDL_Rect *area, const SDL_Rect *app_a
 void drawer_show(struct drawer *d);
 /* Leaves the open app for the grid, or the grid for the home screen. */
 void drawer_back(struct drawer *d);
+/* Closes the open app and the drawer, and stops what apps still play. */
+void drawer_reset(struct drawer *d);
 bool drawer_event(struct drawer *d, const SDL_Event *ev);
 void drawer_draw(const struct drawer *d);
 void drawer_free(struct drawer *d);

@@ -100,6 +100,17 @@ void drawer_back(struct drawer *d)
 	}
 }
 
+void drawer_reset(struct drawer *d)
+{
+	if (d->active)
+		d->active->close();
+	d->active = NULL;
+	d->open = false;
+	for (int i = 0; i < BUILTINS; i++)
+		if (apps[i]->stop)
+			apps[i]->stop();
+}
+
 bool drawer_event(struct drawer *d, const SDL_Event *ev)
 {
 	if (d->active == &user_app) {
