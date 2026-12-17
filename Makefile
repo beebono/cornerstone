@@ -5,8 +5,9 @@ WAYLAND_SCANNER ?= wayland-scanner
 PKGS := sdl2 SDL2_ttf SDL2_image
 
 # KWin's window list, for noticing a dual-screen game on top of the panel
-# (src/cover.c). Without the protocol file Cornerstone builds without it.
-PLASMA_WM_XML ?= $(firstword $(wildcard /usr/share/plasma-wayland-protocols/plasma-window-management.xml))
+# (src/cover.c). Vendored from plasma-wayland-protocols 1.23.0; set
+# PLASMA_WM_XML= to build without it.
+PLASMA_WM_XML ?= protocols/plasma-window-management.xml
 
 CFLAGS ?= -O2 -g
 CFLAGS += -std=c11 -Wall -Wextra -Wshadow -D_GNU_SOURCE
