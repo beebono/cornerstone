@@ -13,7 +13,7 @@ games, gives way when a game wants that panel for itself, and carries a small dr
 - Brightness for both panels (linkable), volume.
 - CPU and GPU governor and fan profile, using ROCKNIX's own helpers. Changes persist.
 - Live CPU load, frequencies, temperatures and battery.
-- Idle dimming: dims the panel after a while and wakes on touch.
+- Idle dimming: dims the panel after a while, down to off if you like, and wakes on touch.
 - Themes: Graphite, OLED and Light.
 
 **App drawer** (the Apps button at the bottom centre)

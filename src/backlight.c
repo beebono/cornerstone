@@ -24,7 +24,8 @@ void backlight_dim(struct backlight *b, int percent)
 		return;
 
 	long target = b->max * percent / 100;
-	if (target < 1)
+	/* Only an explicit 0% turns the backlight off. */
+	if (target < 1 && percent > 0)
 		target = 1;
 	/* Already at or below the dim level (or held at 0 by second_screen_hold): keep it. */
 	if (current <= target)

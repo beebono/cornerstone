@@ -15,8 +15,8 @@
 
 static const int dim_after_values[] = { 0, 15, 30, 60, 120, 300 };
 static const char *const dim_after_names[] = { "Off", "15 s", "30 s", "1 min", "2 min", "5 min" };
-static const int dim_level_values[] = { 5, 10, 20, 30 };
-static const char *const dim_level_names[] = { "5%", "10%", "20%", "30%" };
+static const int dim_level_values[] = { 0, 5, 10, 20, 30 };
+static const char *const dim_level_names[] = { "0%", "5%", "10%", "20%", "30%" };
 static const char *const fan_names[] = { "auto", "quiet", "moderate", "aggressive" };
 static const char *const opt_captions[OPT_COUNT] = { "CPU", "GPU", "Fan", "Dim after", "Dim to", "Theme" };
 
